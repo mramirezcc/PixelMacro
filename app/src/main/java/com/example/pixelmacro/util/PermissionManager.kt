@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import com.example.pixelmacro.service.MacroAccessibilityService
 
 data class PermissionStatus(
     val isOverlayGranted: Boolean,
@@ -33,6 +34,10 @@ object PermissionManager {
      * Verifica si el servicio de accesibilidad de PixelMacro está activo en los ajustes del sistema.
      */
     fun hasAccessibilityPermission(context: Context, serviceClassName: String = "MacroAccessibilityService"): Boolean {
+        if (MacroAccessibilityService.isConnected()) {
+            return true
+        }
+
         val expectedServiceName = "${context.packageName}/$serviceClassName"
         val expectedFullServiceName = "${context.packageName}/com.example.pixelmacro.service.$serviceClassName"
 

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">PixelMacro</string>
+    <string name="accessibility_service_description">PixelMacro utiliza este servicio de accesibilidad exclusivamente para simular toques, deslizamientos y gestos automatizados en pantalla según las macros que configures.</string>
 </resources>
