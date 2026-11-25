@@ -8,8 +8,9 @@ import android.view.accessibility.AccessibilityEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.random.Random
 
 /**
  * Servicio de Accesibilidad encargado de interactuar con la pantalla
@@ -25,8 +26,7 @@ class MacroAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Por el momento no requerimos procesar eventos de ventana pasivos,
-        // pero el método es obligatorio para la interfaz de AccessibilityService.
+        // Reservado para escuchar cambios de ventana o paquetes si es necesario.
     }
 
     override fun onInterrupt() {
@@ -47,7 +47,7 @@ class MacroAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Inyecta una pulsación (tap) en las coordenadas (x, y) con una duración específica en milisegundos.
+     * Inyecta una pulsación (tap) en las coordenadas (x, y) con una duración en milisegundos.
      */
     suspend fun performTap(x: Int, y: Int, durationMs: Long = 50L): Boolean =
         suspendCancellableCoroutine { continuation ->
@@ -76,7 +76,35 @@ class MacroAccessibilityService : AccessibilityService() {
         }
 
     /**
-     * Inyecta un desplazamiento táctil (swipe) entre dos coordenadas.
+     * Inyecta una pulsación con variación aleatoria (jitter) en coordenadas y duración,
+     * diseñado para evitar la detección por patrones fijos en juegos idle.
+     */
+    suspend fun performTapWithJitter(
+        x: Int,
+        y: Int,
+        jitterRadius: Int = 3,
+        durationMs: Long = 50L
+    ): Boolean {
+        val offsetX = if (jitterRadius > 0) Random.nextInt(-jitterRadius, jitterRadius + 1) else 0
+        val offsetY = if (jitterRadius > 0) Random.nextInt(-jitterRadius, jitterRadius + 1) else 0
+        val targetX = (x + offsetX).coerceAtLeast(0)
+        val targetY = (y + offsetY).coerceAtLeast(0)
+
+        // Variación ligera en la duración del toque (+- 10%)
+        val jitterDuration = (durationMs + Random.nextLong(-5L, 6L)).coerceAtLeast(10L)
+
+        return performTap(targetX, targetY, jitterDuration)
+    }
+
+    /**
+     * Inyecta una pulsación larga (Long Press).
+     */
+    suspend fun performLongPress(x: Int, y: Int, durationMs: Long = 800L): Boolean {
+        return performTap(x, y, durationMs.coerceAtLeast(400L))
+    }
+
+    /**
+     * Inyecta un desplazamiento táctil (swipe / scroll) entre dos puntos.
      */
     suspend fun performSwipe(
         startX: Int,
