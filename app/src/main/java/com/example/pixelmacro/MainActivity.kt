@@ -1,9 +1,12 @@
 package com.example.pixelmacro
 
+import android.app.Activity
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -11,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.example.pixelmacro.capture.ScreenCaptureManager
 import com.example.pixelmacro.ui.dashboard.DashboardScreen
 import com.example.pixelmacro.ui.permissions.PermissionsScreen
 import com.example.pixelmacro.ui.theme.PixelMacroTheme
@@ -34,6 +38,15 @@ class MainActivity : ComponentActivity() {
     )
 
     private var currentScreen by mutableStateOf(AppScreen.PERMISSIONS)
+
+    // Lanzador para solicitar el consentimiento de captura de pantalla (MediaProjection)
+    private val mediaProjectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            ScreenCaptureManager.startCapture(this, result.resultCode, result.data!!)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,13 +77,20 @@ class MainActivity : ComponentActivity() {
                                 permissionStatus = permissionStatus,
                                 onNavigateToPermissions = { currentScreen = AppScreen.PERMISSIONS },
                                 onCreateMacro = { /* Sprint 6: Navegar al editor */ },
-                                onLaunchOverlay = { /* Sprint 4: Iniciar servicio flotante */ }
+                                onLaunchOverlay = { /* Sprint 4: Iniciar servicio flotante */ },
+                                onRequestStartCapture = { requestScreenCapture() },
+                                onStopCapture = { ScreenCaptureManager.stopCapture(this) }
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    fun requestScreenCapture() {
+        val mpManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        mediaProjectionLauncher.launch(mpManager.createScreenCaptureIntent())
     }
 
     override fun onResume() {
