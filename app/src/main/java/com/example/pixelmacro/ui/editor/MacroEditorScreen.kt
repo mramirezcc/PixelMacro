@@ -8,12 +8,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -45,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -61,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +87,7 @@ import kotlin.math.roundToInt
 
 private sealed interface DropZoneKey {
     data class StatementTarget(val location: BlockLocation) : DropZoneKey
+    data class StatementAt(val location: BlockLocation, val index: Int, val blockId: String) : DropZoneKey
     data class ConditionTarget(val blockId: String) : DropZoneKey
 }
 
@@ -156,19 +157,30 @@ fun MacroEditorScreen(
                 true
             }
         }
-    }
-
-    val hoveredCompatibleZone: DropZoneKey? = run {
-        val payload = activeDrag
-        val finger = dragFingerInRoot
-        if (payload == null || finger == null) {
-            null
-        } else {
-            dropZoneBounds.entries.firstOrNull { (zone, rect) ->
-                rect.contains(finger) && isDropCompatible(payload, zone)
-            }?.key
+        is DropZoneKey.StatementAt -> {
+            if (payload.category == BlockCategory.CONDICION) {
+                false
+            } else if (payload is DragPayload.ExistingBlock) {
+                val id = payload.block.id
+                id != zone.blockId &&
+                    zone.location.parentId != id &&
+                    !MacroBlockTreeOps.isDescendant(macro.blocks, id, zone.location.parentId)
+            } else {
+                true
+            }
         }
     }
+
+    fun findHoveredCompatibleZone(payload: DragPayload?, finger: Offset?): DropZoneKey? {
+        if (payload == null || finger == null) return null
+        return dropZoneBounds.entries
+            .asSequence()
+            .filter { (zone, rect) -> rect.contains(finger) && isDropCompatible(payload, zone) }
+            .minByOrNull { (_, rect) -> rect.width * rect.height }
+            ?.key
+    }
+
+    val hoveredCompatibleZone: DropZoneKey? = findHoveredCompatibleZone(activeDrag, dragFingerInRoot)
 
     fun updateBlocks(newBlocks: List<MacroBlock>) {
         macro = macro.copy(blocks = newBlocks)
@@ -227,7 +239,7 @@ fun MacroEditorScreen(
 
     fun completeDragDrop() {
         val payload = activeDrag
-        val targetZone = hoveredCompatibleZone
+        val targetZone = findHoveredCompatibleZone(payload, dragFingerInRoot)
         activeDrag = null
         dragFingerInRoot = null
         if (payload == null || targetZone == null) return
@@ -251,6 +263,32 @@ fun MacroEditorScreen(
                                 macro.blocks,
                                 targetZone.location,
                                 newBlock
+                            )
+                        )
+                    }
+                }
+                activeSelection = EditorSelection.StatementSlot(targetZone.location)
+            }
+            is DropZoneKey.StatementAt -> {
+                when (payload) {
+                    is DragPayload.ExistingBlock -> {
+                        updateBlocks(
+                            MacroBlockTreeOps.moveBlockToLocation(
+                                macro.blocks,
+                                payload.block.id,
+                                targetZone.location,
+                                targetZone.index
+                            )
+                        )
+                    }
+                    is DragPayload.PaletteTemplate -> {
+                        val newBlock = payload.template.createStatementBlock(macro.variables) ?: return
+                        updateBlocks(
+                            MacroBlockTreeOps.insertBlockAt(
+                                macro.blocks,
+                                targetZone.location,
+                                newBlock,
+                                targetZone.index
                             )
                         )
                     }
@@ -380,11 +418,33 @@ fun MacroEditorScreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val rootLocation = BlockLocation()
+                val rootZone = DropZoneKey.StatementTarget(rootLocation)
+                DisposableEffect(rootZone) {
+                    onDispose { dropZoneBounds.remove(rootZone) }
+                }
+
                 if (macro.blocks.isEmpty()) {
+                    val emptyCompatible = activeDrag?.let { isDropCompatible(it, rootZone) } ?: false
+                    val emptyHovered = hoveredCompatibleZone == rootZone
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.fillMaxWidth()
+                        color = when {
+                            emptyHovered -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                            emptyCompatible -> Color(0xFF10B981).copy(alpha = 0.12f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        },
+                        border = if (emptyHovered || emptyCompatible) {
+                            BorderStroke(
+                                1.5.dp,
+                                if (emptyHovered) MaterialTheme.colorScheme.primary else Color(0xFF10B981)
+                            )
+                        } else {
+                            null
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords -> dropZoneBounds[rootZone] = coords.boundsInRoot() }
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -440,19 +500,17 @@ fun MacroEditorScreen(
                         onMoveDragBlock = { pos -> dragFingerInRoot = pos },
                         onEndDragBlock = { completeDragDrop() }
                     )
-                }
 
-                // Ranura de inserción al final de la secuencia principal
-                val rootLocation = BlockLocation()
-                val rootZone = DropZoneKey.StatementTarget(rootLocation)
-                StatementInsertSlot(
-                    label = "+ Añadir bloque al final",
-                    isSelected = activeSelection == EditorSelection.StatementSlot(rootLocation),
-                    isDragCompatible = activeDrag?.let { isDropCompatible(it, rootZone) } ?: false,
-                    isHovered = hoveredCompatibleZone == rootZone,
-                    onClick = { activeSelection = EditorSelection.StatementSlot(rootLocation) },
-                    onBoundsChanged = { dropZoneBounds[rootZone] = it }
-                )
+                    // Ranura de inserción al final de la secuencia principal
+                    StatementInsertSlot(
+                        label = "+ Añadir bloque al final",
+                        isSelected = activeSelection == EditorSelection.StatementSlot(rootLocation),
+                        isDragCompatible = activeDrag?.let { isDropCompatible(it, rootZone) } ?: false,
+                        isHovered = hoveredCompatibleZone == rootZone,
+                        onClick = { activeSelection = EditorSelection.StatementSlot(rootLocation) },
+                        onBoundsChanged = { dropZoneBounds[rootZone] = it }
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
             }
@@ -665,12 +723,30 @@ private fun BlockListTree(
             val accent = categoryAccentColor(block.category)
             val (title, subtitle) = MacroBlockTreeOps.summarizeBlock(block, macro)
             var dragOrigin by remember(block.id) { mutableStateOf(Offset.Zero) }
-            var currentFinger by remember(block.id) { mutableStateOf(Offset.Zero) }
+            val latestDragOrigin by rememberUpdatedState(dragOrigin)
+            val latestBlock by rememberUpdatedState(block)
+            val latestOnStartDrag by rememberUpdatedState(onStartDragBlock)
+            val latestOnMoveDrag by rememberUpdatedState(onMoveDragBlock)
+            val latestOnEndDrag by rememberUpdatedState(onEndDragBlock)
+
+            val blockZone = DropZoneKey.StatementAt(location, index, block.id)
+            DisposableEffect(blockZone) {
+                onDispose { onUnregisterDropZone(blockZone) }
+            }
+            val isBlockDropCompatible = activeDrag?.let { isDropCompatible(it, blockZone) } ?: false
+            val isBlockHovered = hoveredZone == blockZone
 
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                color = if (isBlockHovered) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (isBlockHovered) 2.dp else 1.dp,
+                    color = when {
+                        isBlockHovered -> MaterialTheme.colorScheme.primary
+                        isBlockDropCompatible -> Color(0xFF10B981).copy(alpha = 0.75f)
+                        else -> accent.copy(alpha = 0.45f)
+                    }
+                ),
                 shadowElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -679,6 +755,9 @@ private fun BlockListTree(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IntrinsicSize.Min)
+                            .onGloballyPositioned { coords ->
+                                onRegisterDropZone(blockZone, coords.boundsInRoot())
+                            }
                             .clickable { onEditBlock(block.id) },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -697,21 +776,22 @@ private fun BlockListTree(
                                     dragOrigin = coords.positionInRoot()
                                 }
                                 .pointerInput(block.id) {
+                                    var currentFinger = Offset.Zero
                                     detectDragGestures(
                                         onDragStart = { offset ->
-                                            currentFinger = dragOrigin + offset
-                                            onStartDragBlock(block, currentFinger)
+                                            currentFinger = latestDragOrigin + offset
+                                            latestOnStartDrag(latestBlock, currentFinger)
                                         },
                                         onDrag = { change, dragAmount ->
                                             change.consume()
                                             currentFinger += dragAmount
-                                            onMoveDragBlock(currentFinger)
+                                            latestOnMoveDrag(currentFinger)
                                         },
-                                        onDragEnd = { onEndDragBlock() },
-                                        onDragCancel = { onEndDragBlock() }
+                                        onDragEnd = { latestOnEndDrag() },
+                                        onDragCancel = { latestOnEndDrag() }
                                     )
                                 }
-                                .padding(4.dp)
+                                .padding(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DragIndicator,
@@ -1203,35 +1283,47 @@ private fun EditorBottomPalette(
                         is EditorSelection.StatementSlot -> template.category != BlockCategory.CONDICION
                     }
                     var chipOrigin by remember(template) { mutableStateOf(Offset.Zero) }
-                    var currentFinger by remember(template) { mutableStateOf(Offset.Zero) }
+                    val latestChipOrigin by rememberUpdatedState(chipOrigin)
+                    val latestOnTap by rememberUpdatedState(onTapTemplate)
+                    val latestOnStartDrag by rememberUpdatedState(onStartDragTemplate)
+                    val latestOnMoveDrag by rememberUpdatedState(onMoveDragTemplate)
+                    val latestOnEndDrag by rememberUpdatedState(onEndDragTemplate)
 
-                    OutlinedButton(
-                        onClick = { onTapTemplate(template) },
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Transparent,
                         border = BorderStroke(
                             1.dp,
                             accent.copy(alpha = if (isCompatibleWithSelection) 0.85f else 0.25f)
                         ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .onGloballyPositioned { coords -> chipOrigin = coords.positionInRoot() }
                             .pointerInput(template) {
+                                detectTapGestures(
+                                    onTap = { latestOnTap(template) }
+                                )
+                            }
+                            .pointerInput(template) {
+                                var currentFinger = Offset.Zero
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = { offset ->
-                                        currentFinger = chipOrigin + offset
-                                        onStartDragTemplate(template, currentFinger)
+                                        currentFinger = latestChipOrigin + offset
+                                        latestOnStartDrag(template, currentFinger)
                                     },
                                     onDrag = { change, dragAmount ->
                                         change.consume()
                                         currentFinger += dragAmount
-                                        onMoveDragTemplate(currentFinger)
+                                        latestOnMoveDrag(currentFinger)
                                     },
-                                    onDragEnd = { onEndDragTemplate() },
-                                    onDragCancel = { onEndDragTemplate() }
+                                    onDragEnd = { latestOnEndDrag() },
+                                    onDragCancel = { latestOnEndDrag() }
                                 )
                             }
                     ) {
-                        Column(horizontalAlignment = Alignment.Start) {
+                        Column(
+                            horizontalAlignment = Alignment.Start,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
                             Text(
                                 text = template.title,
                                 color = accent.copy(alpha = if (isCompatibleWithSelection) 1f else 0.45f),

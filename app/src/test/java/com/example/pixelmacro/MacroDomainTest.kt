@@ -86,5 +86,15 @@ class MacroDomainTest {
         assertEquals(0, afterElse.thenBlocks.size)
         assertEquals(1, afterElse.elseBlocks.size)
         assertEquals("tap_1", afterElse.elseBlocks.first().id)
+
+        // Reordenar en raíz usando targetIndex
+        val wait1 = MacroBlock.Wait(id = "w1")
+        val wait2 = MacroBlock.Wait(id = "w2")
+        val wait3 = MacroBlock.Wait(id = "w3")
+        val rootList = listOf(wait1, wait2, wait3)
+        val movedDown = MacroBlockTreeOps.moveBlockToLocation(rootList, "w1", BlockLocation(), targetIndex = 2)
+        assertEquals(listOf("w2", "w3", "w1"), movedDown.map { it.id })
+        val movedUp = MacroBlockTreeOps.moveBlockToLocation(movedDown, "w1", BlockLocation(), targetIndex = 0)
+        assertEquals(listOf("w1", "w2", "w3"), movedUp.map { it.id })
     }
 }

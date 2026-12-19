@@ -279,14 +279,17 @@ object MacroBlockTreeOps {
     fun moveBlockToLocation(
         blocks: List<MacroBlock>,
         blockId: String,
-        target: BlockLocation
+        target: BlockLocation,
+        targetIndex: Int? = null
     ): List<MacroBlock> {
         if (target.parentId == blockId || isDescendant(blocks, blockId, target.parentId)) {
             return blocks
         }
+
         val (withoutBlock, extracted) = removeBlockById(blocks, blockId)
         if (extracted == null) return blocks
-        return insertBlockAt(withoutBlock, target, extracted)
+
+        return insertBlockAt(withoutBlock, target, extracted, targetIndex)
     }
 
     fun setConditionOnBlock(
