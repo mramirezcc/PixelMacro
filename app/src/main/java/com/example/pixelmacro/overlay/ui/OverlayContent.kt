@@ -4,12 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -39,11 +39,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,16 +53,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pixelmacro.capture.ScreenCaptureManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 enum class OverlayMode {
     HANDLE,      // Pestaña lateral retraída
@@ -77,14 +83,15 @@ fun OverlayContent(
     onMoveWindow: (deltaX: Float, deltaY: Float) -> Unit,
     onOpenApp: () -> Unit,
     onCloseOverlay: () -> Unit,
-    getCurrentWindowCenter: () -> Pair<Int, Int>
+    getWindowScreenOrigin: () -> Pair<Int, Int>
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     when (currentMode) {
         OverlayMode.HANDLE -> {
-            // Pestaña lateral translúcida
+            // Pestaña lateral translúcida sin efecto de oscurecimiento al presionar
+            val interactionSource = remember { MutableInteractionSource() }
             Surface(
                 shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
                 color = Color(0xDD1E1E2E),
@@ -100,7 +107,10 @@ fun OverlayContent(
                             }
                         )
                     }
-                    .clickable {
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null
+                    ) {
                         onModeChange(OverlayMode.DRAWER)
                     }
             ) {
@@ -268,7 +278,12 @@ fun OverlayContent(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(imageVector = Icons.Default.OpenInNew, contentDescription = null, tint = Color.LightGray, modifier = Modifier.size(16.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                tint = Color.LightGray,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(text = "Abrir PixelMacro", color = Color.LightGray, fontSize = 13.sp)
                         }
@@ -294,14 +309,30 @@ fun OverlayContent(
             var currentColorInt by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
             var targetX by remember { mutableIntStateOf(0) }
             var targetY by remember { mutableIntStateOf(0) }
+            var crosshairCenterInWindow by remember { mutableStateOf<Offset?>(null) }
+            var sampleJob by remember { mutableStateOf<Job?>(null) }
 
-            // Función para actualizar color en vivo
-            fun updateColorUnderCrosshair() {
-                val center = getCurrentWindowCenter()
-                targetX = center.first
-                targetY = center.second
-                coroutineScope.launch {
-                    val color = ScreenCaptureManager.getPixelColor(center.first, center.second)
+            DisposableEffect(Unit) {
+                onDispose {
+                    sampleJob?.cancel()
+                }
+            }
+
+            // Actualiza el color usando el centro real de la mirilla en pantalla
+            fun updateColorUnderCrosshair(waitForFrameMs: Long = 60L) {
+                sampleJob?.cancel()
+                sampleJob = coroutineScope.launch {
+                    if (waitForFrameMs > 0L) {
+                        delay(waitForFrameMs)
+                    }
+                    val centerInWindow = crosshairCenterInWindow ?: return@launch
+                    val (winX, winY) = getWindowScreenOrigin()
+                    val sampleX = winX + centerInWindow.x.roundToInt()
+                    val sampleY = winY + centerInWindow.y.roundToInt()
+                    targetX = sampleX
+                    targetY = sampleY
+
+                    val color = ScreenCaptureManager.getPixelColor(sampleX, sampleY)
                     if (color != null) {
                         currentColorInt = color
                         currentHex = ScreenCaptureManager.toHexString(color)
@@ -309,8 +340,10 @@ fun OverlayContent(
                 }
             }
 
-            LaunchedEffect(Unit) {
-                updateColorUnderCrosshair()
+            LaunchedEffect(crosshairCenterInWindow != null) {
+                if (crosshairCenterInWindow != null) {
+                    updateColorUnderCrosshair(waitForFrameMs = 80L)
+                }
             }
 
             Column(
@@ -323,7 +356,7 @@ fun OverlayContent(
                                 onMoveWindow(dragAmount.x, dragAmount.y)
                             },
                             onDragEnd = {
-                                updateColorUnderCrosshair()
+                                updateColorUnderCrosshair(waitForFrameMs = 80L)
                             }
                         )
                     }
@@ -386,7 +419,7 @@ fun OverlayContent(
                                 onClick = { onModeChange(OverlayMode.DRAWER) },
                                 shape = RoundedCornerShape(8.dp)
                             ) {
-                                Icon(imageVector = Icons.Default.ArrowBack, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(text = "Volver", fontSize = 11.sp)
                             }
@@ -394,23 +427,50 @@ fun OverlayContent(
                     }
                 }
 
-                // Mirilla central (Crosshair)
+                // Mirilla central con centro transparente para no obstruir el píxel objetivo
                 Box(
-                    modifier = Modifier.size(54.dp),
+                    modifier = Modifier
+                        .size(54.dp)
+                        .onGloballyPositioned { coordinates ->
+                            val pos = coordinates.positionInWindow()
+                            val center = Offset(
+                                pos.x + coordinates.size.width / 2f,
+                                pos.y + coordinates.size.height / 2f
+                            )
+                            if (crosshairCenterInWindow != center) {
+                                crosshairCenterInWindow = center
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    // Círculo exterior
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .border(2.dp, Color.White, CircleShape)
-                    )
-                    // Punto central
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(Color.Red, CircleShape)
-                    )
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val outerRadius = size.minDimension / 2f - 2.dp.toPx()
+                        val gapRadius = 6.dp.toPx()
+
+                        // Anillo exterior con contorno oscuro para contraste en fondos claros/oscuros
+                        drawCircle(
+                            color = Color(0xAA000000),
+                            radius = outerRadius,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = outerRadius,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+
+                        // Guías de mira que dejan el centro completamente libre/transparente
+                        val tickColor = Color.Red
+                        val tickWidth = 1.5.dp.toPx()
+                        drawLine(tickColor, Offset(cx, cy - outerRadius), Offset(cx, cy - gapRadius), strokeWidth = tickWidth)
+                        drawLine(tickColor, Offset(cx, cy + gapRadius), Offset(cx, cy + outerRadius), strokeWidth = tickWidth)
+                        drawLine(tickColor, Offset(cx - outerRadius, cy), Offset(cx - gapRadius, cy), strokeWidth = tickWidth)
+                        drawLine(tickColor, Offset(cx + gapRadius, cy), Offset(cx + outerRadius, cy), strokeWidth = tickWidth)
+                    }
                 }
             }
         }

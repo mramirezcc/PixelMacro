@@ -28,6 +28,7 @@ import com.example.pixelmacro.overlay.ui.OverlayMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.roundToInt
 
 /**
  * Servicio en primer plano responsable de renderizar la interfaz flotante (Overlay)
@@ -113,6 +114,9 @@ class OverlayService : Service() {
             onCreate()
         }
 
+        var windowX = 0f
+        var windowY = 450f
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -122,8 +126,8 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 0
-            y = 450 // Posición inicial cómoda en el borde lateral
+            x = windowX.roundToInt()
+            y = windowY.roundToInt()
         }
         layoutParams = params
 
@@ -135,13 +139,16 @@ class OverlayService : Service() {
                     onModeChange = { newMode ->
                         currentMode = newMode
                         if (newMode == OverlayMode.HANDLE) {
+                            windowX = 0f
                             params.x = 0 // Encajar de nuevo al borde lateral
                             windowManager?.updateViewLayout(this@apply, params)
                         }
                     },
                     onMoveWindow = { deltaX, deltaY ->
-                        params.x += deltaX.toInt()
-                        params.y += deltaY.toInt()
+                        windowX += deltaX
+                        windowY += deltaY
+                        params.x = windowX.roundToInt()
+                        params.y = windowY.roundToInt()
                         windowManager?.updateViewLayout(this@apply, params)
                     },
                     onOpenApp = {
@@ -154,10 +161,10 @@ class OverlayService : Service() {
                     onCloseOverlay = {
                         stopSelf()
                     },
-                    getCurrentWindowCenter = {
-                        val viewW = width.coerceAtLeast(60)
-                        val viewH = height.coerceAtLeast(60)
-                        Pair(params.x + viewW / 2, params.y + viewH / 2)
+                    getWindowScreenOrigin = {
+                        val location = IntArray(2)
+                        getLocationOnScreen(location)
+                        Pair(location[0], location[1])
                     }
                 )
             }
