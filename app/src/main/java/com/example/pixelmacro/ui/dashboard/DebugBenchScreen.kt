@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AdsClick
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
@@ -38,7 +38,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,9 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -78,12 +77,16 @@ import com.example.pixelmacro.util.PermissionStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/**
+ * Banco de pruebas y diagnóstico técnico (refactorizado desde DashboardScreen).
+ * Permite verificar manualmente la captura de píxeles, comparación de color, gestos y overlay.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(
+fun DebugBenchScreen(
     permissionStatus: PermissionStatus,
+    onBack: () -> Unit,
     onNavigateToPermissions: () -> Unit,
-    onCreateMacro: () -> Unit,
     onLaunchOverlay: () -> Unit,
     onRequestStartCapture: () -> Unit,
     onStopCapture: () -> Unit
@@ -92,20 +95,17 @@ fun DashboardScreen(
     val scrollState = rememberScrollState()
     val context = LocalContext.current
 
-    // Estado reactivo de captura de pantalla (Sprint 3)
     val isCapturing by ScreenCaptureManager.isCapturing.collectAsState()
-
-    // Estado reactivo de la barra flotante (Sprint 4)
     val isOverlayShowing by OverlayManager.isShowing.collectAsState()
 
-    // Estados para el banco de pruebas de gestos (Sprint 2)
+    // Estados para el banco de pruebas de gestos
     var targetCoordinates by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var targetTapCount by remember { mutableIntStateOf(0) }
     var testCountdown by remember { mutableIntStateOf(-1) }
     var testStatusText by remember { mutableStateOf<String?>(null) }
     var isTestSuccess by remember { mutableStateOf(false) }
 
-    // Estados para el banco de pruebas de captura y gotero (Sprint 3)
+    // Estados para el banco de pruebas de captura y gotero
     var inputX by remember { mutableStateOf("540") }
     var inputY by remember { mutableStateOf("960") }
     var capturedColorInt by remember { mutableStateOf<Int?>(null) }
@@ -116,9 +116,17 @@ fun DashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver a Macros"
+                        )
+                    }
+                },
                 title = {
                     Text(
-                        text = "PixelMacro",
+                        text = "Diagnóstico y Pruebas",
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -136,14 +144,6 @@ fun DashboardScreen(
                     }
                 }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onCreateMacro,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "Crear Macro")
-            }
         }
     ) { innerPadding ->
         Column(
@@ -154,7 +154,7 @@ fun DashboardScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Tarjeta de inicio rápido de Overlay (Sprint 4)
+            // Tarjeta de inicio rápido de Overlay
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
@@ -228,7 +228,7 @@ fun DashboardScreen(
                 }
             }
 
-            // --- BANCO DE PRUEBAS DE CAPTURA Y GOTERO (SPRINT 3) ---
+            // --- BANCO DE PRUEBAS DE CAPTURA Y GOTERO ---
             OutlinedCard(
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -279,7 +279,6 @@ fun DashboardScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    // Control de activación / desactivación de MediaProjection
                     if (!isCapturing) {
                         Button(
                             onClick = onRequestStartCapture,
@@ -291,7 +290,6 @@ fun DashboardScreen(
                             Text(text = "Iniciar Captura de Pantalla")
                         }
                     } else {
-                        // Sección de prueba de Gotero
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -314,7 +312,6 @@ fun DashboardScreen(
                             )
                         }
 
-                        // Presets rápidos de coordenadas
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -345,7 +342,6 @@ fun DashboardScreen(
                             }
                         }
 
-                        // Botón para inspeccionar el píxel
                         Button(
                             onClick = {
                                 val x = inputX.toIntOrNull() ?: 0
@@ -369,7 +365,14 @@ fun DashboardScreen(
                             Text(text = "Inspeccionar Color en ($inputX, $inputY)")
                         }
 
-                        // Visualizador del color extraído
+                        captureStatusText?.let { status ->
+                            Text(
+                                text = status,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
                         capturedColorInt?.let { color ->
                             val hexString = ScreenCaptureManager.toHexString(color)
                             val composeColor = Color(color)
@@ -408,7 +411,6 @@ fun DashboardScreen(
                                 }
                             }
 
-                            // Prueba de tolerancia y comparación condicional
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -475,7 +477,6 @@ fun DashboardScreen(
                             }
                         }
 
-                        // Botón para detener la captura
                         OutlinedButton(
                             onClick = onStopCapture,
                             modifier = Modifier.fillMaxWidth(),
@@ -489,7 +490,7 @@ fun DashboardScreen(
                 }
             }
 
-            // --- BANCO DE PRUEBAS DE GESTOS (SPRINT 2) ---
+            // --- BANCO DE PRUEBAS DE GESTOS ---
             OutlinedCard(
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -521,7 +522,7 @@ fun DashboardScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Sprint 2: Validación de Accesibilidad",
+                                text = "Validación de Accesibilidad",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -534,7 +535,6 @@ fun DashboardScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    // Botón Objetivo (Target) que será tocado por el servicio de accesibilidad
                     val targetBgColor by animateColorAsState(
                         targetValue = if (targetTapCount > 0) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primaryContainer,
                         label = "targetColor"
@@ -553,9 +553,7 @@ fun DashboardScreen(
                             }
                     ) {
                         Button(
-                            onClick = {
-                                targetTapCount++
-                            },
+                            onClick = { targetTapCount++ },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color.Transparent,
                                 contentColor = if (targetTapCount > 0) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
@@ -576,7 +574,6 @@ fun DashboardScreen(
                         }
                     }
 
-                    // Mensaje de estado de la prueba de gestos
                     AnimatedVisibility(visible = testStatusText != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -604,7 +601,6 @@ fun DashboardScreen(
                         }
                     }
 
-                    // Botones de acción de prueba de gestos
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
