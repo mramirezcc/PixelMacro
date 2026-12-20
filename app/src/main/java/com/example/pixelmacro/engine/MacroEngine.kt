@@ -95,7 +95,8 @@ class MacroRunner(
         macro: Macro,
         screenWidth: Int,
         screenHeight: Int,
-        maxIterations: Int = DEFAULT_MAX_ITERATIONS,
+        maxIterations: Int = macro.maxIterations,
+        maxDurationMs: Long = macro.maxDurationMs,
         startupDelayMs: Long = DEFAULT_STARTUP_DELAY_MS
     ) {
         val validation = MacroValidator.validate(macro)
@@ -152,7 +153,8 @@ class MacroRunner(
                     if (startupDelayMs > 0L) {
                         delayWithPauseSupport(startupDelayMs)
                     }
-                    executeBlockList(macro.blocks, context, maxIterations)
+                    val startedAtMs = elapsedRealtimeProvider()
+                    executeBlockList(macro.blocks, context, maxIterations, maxDurationMs, startedAtMs)
                     if (_state.value !is ExecutionState.Error) {
                         _state.value = ExecutionState.Idle
                     }
@@ -260,15 +262,34 @@ class MacroRunner(
         }
     }
 
+    private fun checkSafetyLimits(
+        ctx: MacroExecutionContext,
+        maxIterations: Int,
+        maxDurationMs: Long,
+        startedAtMs: Long
+    ) {
+        if (maxIterations > 0 && ctx.iterationCount >= maxIterations) {
+            throw MacroAbortException("Límite máximo de iteraciones ($maxIterations) alcanzado.")
+        }
+        if (maxDurationMs > 0L && (elapsedRealtimeProvider() - startedAtMs) >= maxDurationMs) {
+            throw MacroAbortException("Tiempo límite de ejecución (${maxDurationMs / 1000L}s) alcanzado.")
+        }
+    }
+
     private suspend fun executeBlockList(
         blocks: List<MacroBlock>,
         ctx: MacroExecutionContext,
-        maxIterations: Int
+        maxIterations: Int,
+        maxDurationMs: Long,
+        startedAtMs: Long
     ) {
         for (block in blocks) {
             if (!coroutineContext.isActive || ctx.stopSignal || ctx.breakSignal) return
             awaitIfPaused()
             if (!coroutineContext.isActive || ctx.stopSignal || ctx.breakSignal) return
+            if (maxDurationMs > 0L && (elapsedRealtimeProvider() - startedAtMs) >= maxDurationMs) {
+                throw MacroAbortException("Tiempo límite de ejecución (${maxDurationMs / 1000L}s) alcanzado.")
+            }
 
             updateRunningBlock(block.id, ctx.iterationCount)
 
@@ -276,7 +297,7 @@ class MacroRunner(
                 is MacroBlock.IfElse -> {
                     val matched = evaluateConditionTree(block.condition, ctx)
                     val branch = if (matched) block.thenBlocks else block.elseBlocks
-                    executeBlockList(branch, ctx, maxIterations)
+                    executeBlockList(branch, ctx, maxIterations, maxDurationMs, startedAtMs)
                 }
 
                 is MacroBlock.While -> {
@@ -284,15 +305,13 @@ class MacroRunner(
                     while (coroutineContext.isActive && !ctx.stopSignal) {
                         awaitIfPaused()
                         if (!coroutineContext.isActive || ctx.stopSignal) return
-                        if (ctx.iterationCount >= maxIterations) {
-                            throw MacroAbortException("Límite máximo de iteraciones ($maxIterations) alcanzado.")
-                        }
+                        checkSafetyLimits(ctx, maxIterations, maxDurationMs, startedAtMs)
 
                         if (!evaluateConditionTree(block.condition, ctx)) break
 
                         ctx.iterationCount += 1
                         updateRunningBlock(block.id, ctx.iterationCount)
-                        executeBlockList(block.bodyBlocks, ctx, maxIterations)
+                        executeBlockList(block.bodyBlocks, ctx, maxIterations, maxDurationMs, startedAtMs)
 
                         if (ctx.breakSignal) {
                             ctx.breakSignal = false
@@ -300,7 +319,7 @@ class MacroRunner(
                         }
                         if (ctx.stopSignal) return
 
-                        delayWithPauseSupport(safeDelay)
+                        delayWithPauseSupport(safeDelay, maxDurationMs, startedAtMs)
                     }
                 }
 
@@ -313,12 +332,10 @@ class MacroRunner(
                     for (i in 0 until targetCount) {
                         if (!coroutineContext.isActive || ctx.stopSignal) return
                         awaitIfPaused()
-                        if (ctx.iterationCount >= maxIterations) {
-                            throw MacroAbortException("Límite máximo de iteraciones ($maxIterations) alcanzado.")
-                        }
+                        checkSafetyLimits(ctx, maxIterations, maxDurationMs, startedAtMs)
                         ctx.iterationCount += 1
                         updateRunningBlock(block.id, ctx.iterationCount)
-                        executeBlockList(block.bodyBlocks, ctx, maxIterations)
+                        executeBlockList(block.bodyBlocks, ctx, maxIterations, maxDurationMs, startedAtMs)
 
                         if (ctx.breakSignal) {
                             ctx.breakSignal = false
@@ -331,7 +348,7 @@ class MacroRunner(
                     val variance = block.randomVarianceMs.coerceAtLeast(0L)
                     val delta = if (variance > 0L) Random.nextLong(-variance, variance + 1L) else 0L
                     val actualMs = (block.durationMs + delta).coerceAtLeast(1L)
-                    delayWithPauseSupport(actualMs)
+                    delayWithPauseSupport(actualMs, maxDurationMs, startedAtMs)
                 }
 
                 is MacroBlock.Break -> {
@@ -371,10 +388,17 @@ class MacroRunner(
         }
     }
 
-    private suspend fun delayWithPauseSupport(totalMs: Long) {
+    private suspend fun delayWithPauseSupport(
+        totalMs: Long,
+        maxDurationMs: Long = 0L,
+        startedAtMs: Long = 0L
+    ) {
         var remaining = totalMs
         while (remaining > 0L && coroutineContext.isActive) {
             awaitIfPaused()
+            if (maxDurationMs > 0L && (elapsedRealtimeProvider() - startedAtMs) >= maxDurationMs) {
+                throw MacroAbortException("Tiempo límite de ejecución (${maxDurationMs / 1000L}s) alcanzado.")
+            }
             val slice = remaining.coerceAtMost(50L)
             delay(slice)
             remaining -= slice
@@ -467,7 +491,7 @@ class MacroRunner(
     }
 
     companion object {
-        const val DEFAULT_MAX_ITERATIONS = 100_000
+        const val DEFAULT_MAX_ITERATIONS = Macro.DEFAULT_MAX_ITERATIONS
         const val DEFAULT_STARTUP_DELAY_MS = 350L
 
         fun macroRequiresScreenCapture(macro: Macro): Boolean =

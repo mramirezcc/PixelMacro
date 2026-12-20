@@ -38,7 +38,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /**
@@ -89,7 +91,12 @@ class OverlayService : Service() {
                 if (ScreenCaptureManager.isReady()) {
                     currentMode = OverlayMode.EYEDROPPER
                 } else {
-                    currentMode = OverlayMode.DRAWER
+                    serviceScope.launch {
+                        val ready = withTimeoutOrNull(2000L) {
+                            ScreenCaptureManager.isCapturing.first { it }
+                        } == true
+                        currentMode = if (ready) OverlayMode.EYEDROPPER else OverlayMode.DRAWER
+                    }
                 }
             }
         }
@@ -207,7 +214,7 @@ class OverlayService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
@@ -267,16 +274,20 @@ class OverlayService : Service() {
                         startActivity(intent)
                         currentMode = OverlayMode.HANDLE
                     },
-                    onRequestScreenCapture = {
+                    onRequestScreenCapture = { openEyedropperAfter ->
                         val intent = Intent(this@OverlayService, MainActivity::class.java).apply {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                             putExtra(MainActivity.EXTRA_REQUEST_CAPTURE_ONLY, true)
+                            putExtra(MainActivity.EXTRA_OPEN_EYEDROPPER_AFTER_CAPTURE, openEyedropperAfter)
                         }
                         startActivity(intent)
                         currentMode = OverlayMode.HANDLE
                     },
                     onCloseOverlay = {
                         MacroEngine.stop()
+                        if (ScreenCaptureManager.isReady()) {
+                            ScreenCaptureManager.stopCapture(this@OverlayService)
+                        }
                         stopSelf()
                     },
                     getWindowScreenOrigin = {
@@ -300,6 +311,9 @@ class OverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         MacroEngine.stop()
+        if (ScreenCaptureManager.isReady()) {
+            ScreenCaptureManager.stopCapture(this)
+        }
         serviceScope.cancel()
         try {
             unregisterReceiver(screenOffReceiver)

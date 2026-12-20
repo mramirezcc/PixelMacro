@@ -98,7 +98,7 @@ fun OverlayContent(
     onModeChange: (OverlayMode) -> Unit,
     onMoveWindow: (deltaX: Float, deltaY: Float) -> Unit,
     onOpenApp: () -> Unit,
-    onRequestScreenCapture: () -> Unit,
+    onRequestScreenCapture: (openEyedropperAfter: Boolean) -> Unit,
     onCloseOverlay: () -> Unit,
     getWindowScreenOrigin: () -> Pair<Int, Int>,
     getScreenBounds: () -> Pair<Int, Int>
@@ -106,6 +106,7 @@ fun OverlayContent(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val executionState by MacroEngine.state.collectAsState()
+    val isCapturing by ScreenCaptureManager.isCapturing.collectAsState()
     val macros by MacroRepository.macros.collectAsState()
     val activeMacroId by MacroRepository.activeMacroId.collectAsState()
     val activeMacro = macros.firstOrNull { it.id == activeMacroId } ?: macros.firstOrNull()
@@ -372,7 +373,7 @@ fun OverlayContent(
                                     }
                                     MacroEngine.macroRequiresScreenCapture(macro) && !ScreenCaptureManager.isReady() -> {
                                         Toast.makeText(context, "Se requiere permiso de captura de pantalla", Toast.LENGTH_SHORT).show()
-                                        onRequestScreenCapture()
+                                        onRequestScreenCapture(false)
                                     }
                                     else -> {
                                         val (w, h) = getScreenBounds()
@@ -420,7 +421,7 @@ fun OverlayContent(
                                     onModeChange(OverlayMode.EYEDROPPER)
                                 } else {
                                     Toast.makeText(context, "Concede captura de pantalla para usar el gotero", Toast.LENGTH_SHORT).show()
-                                    onRequestScreenCapture()
+                                    onRequestScreenCapture(true)
                                 }
                             },
                             colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0x3364B5F6)),
@@ -430,6 +431,22 @@ fun OverlayContent(
                             Icon(imageVector = Icons.Default.Colorize, contentDescription = null, tint = Color(0xFF64B5F6), modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(text = "Modo Gotero en Pantalla", color = Color(0xFF64B5F6), fontSize = 13.sp)
+                        }
+
+                        // Detener captura en reposo (RNF-02) sin cerrar el overlay
+                        if (isCapturing && !isExecuting) {
+                            OutlinedButton(
+                                onClick = {
+                                    ScreenCaptureManager.stopCapture(context)
+                                    Toast.makeText(context, "Captura de pantalla detenida", Toast.LENGTH_SHORT).show()
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(imageVector = Icons.Default.Stop, contentDescription = null, tint = Color(0xFFFFB300), modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = "Detener Captura", color = Color(0xFFFFB300), fontSize = 13.sp)
+                            }
                         }
 
                         // Volver a la App principal

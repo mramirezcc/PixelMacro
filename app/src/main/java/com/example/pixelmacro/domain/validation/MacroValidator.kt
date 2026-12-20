@@ -36,6 +36,12 @@ object MacroValidator {
         if (macro.referenceWidth <= 0 || macro.referenceHeight <= 0) {
             errors += "La resolución de referencia (${macro.referenceWidth}x${macro.referenceHeight}) debe ser positiva."
         }
+        if (macro.maxIterations < 0) {
+            errors += "maxIterations (${macro.maxIterations}) no puede ser negativo."
+        }
+        if (macro.maxDurationMs < 0L) {
+            errors += "maxDurationMs (${macro.maxDurationMs}) no puede ser negativo."
+        }
 
         val varMap = mutableMapOf<String, MacroVariable>()
         macro.variables.forEachIndexed { index, variable ->

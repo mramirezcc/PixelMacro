@@ -44,6 +44,8 @@ data class Macro(
     val description: String = "",
     val referenceWidth: Int = 1080,
     val referenceHeight: Int = 2400,
+    val maxIterations: Int = DEFAULT_MAX_ITERATIONS,
+    val maxDurationMs: Long = 0L,
     val variables: List<MacroVariable> = emptyList(),
     val blocks: List<MacroBlock> = emptyList()
 ) {
@@ -51,6 +53,7 @@ data class Macro(
 
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
+        const val DEFAULT_MAX_ITERATIONS = 100_000
 
         fun newId(prefix: String = "id"): String =
             "${prefix}_${UUID.randomUUID().toString().substring(0, 8)}"

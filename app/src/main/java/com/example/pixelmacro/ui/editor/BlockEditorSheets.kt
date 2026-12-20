@@ -464,14 +464,11 @@ fun BlockParamsSheetContent(
             }
 
             is MacroBlock.While -> {
-                OutlinedTextField(
-                    value = current.tickDelayMs.toString(),
-                    onValueChange = { txt ->
-                        val v = txt.filter(Char::isDigit).toLongOrNull() ?: 30L
-                        edited = current.copy(tickDelayMs = v)
-                    },
-                    label = { Text("Pausa entre ciclos (ms, mín. 30)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                NumericOutlinedField(
+                    value = current.tickDelayMs,
+                    onValidNumber = { edited = current.copy(tickDelayMs = it) },
+                    label = "Pausa entre ciclos (ms, mín. 30)",
+                    minValue = 0L,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
@@ -509,14 +506,11 @@ fun BlockParamsSheetContent(
                 }
 
                 if (current.countVarName == null) {
-                    OutlinedTextField(
-                        value = current.count.toString(),
-                        onValueChange = { txt ->
-                            val c = txt.filter(Char::isDigit).toIntOrNull() ?: 1
-                            edited = current.copy(count = c.coerceAtLeast(1))
-                        },
-                        label = { Text("Repeticiones (>= 1)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    NumericOutlinedField(
+                        value = current.count.toLong(),
+                        onValidNumber = { edited = current.copy(count = it.toInt().coerceAtLeast(1)) },
+                        label = "Repeticiones (>= 1)",
+                        minValue = 1L,
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
@@ -530,24 +524,18 @@ fun BlockParamsSheetContent(
             }
 
             is MacroBlock.Wait -> {
-                OutlinedTextField(
-                    value = current.durationMs.toString(),
-                    onValueChange = { txt ->
-                        val ms = txt.filter(Char::isDigit).toLongOrNull() ?: 1L
-                        edited = current.copy(durationMs = ms)
-                    },
-                    label = { Text("Duración (ms)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                NumericOutlinedField(
+                    value = current.durationMs,
+                    onValidNumber = { edited = current.copy(durationMs = it) },
+                    label = "Duración (ms)",
+                    minValue = 1L,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = current.randomVarianceMs.toString(),
-                    onValueChange = { txt ->
-                        val v = txt.filter(Char::isDigit).toLongOrNull() ?: 0L
-                        edited = current.copy(randomVarianceMs = v)
-                    },
-                    label = { Text("Variación aleatoria ±ms (opcional)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                NumericOutlinedField(
+                    value = current.randomVarianceMs,
+                    onValidNumber = { edited = current.copy(randomVarianceMs = it) },
+                    label = "Variación aleatoria ±ms (opcional)",
+                    minValue = 0L,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -571,24 +559,18 @@ fun BlockParamsSheetContent(
                     onChange = { edited = current.copy(point = it) }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = current.durationMs.toString(),
-                        onValueChange = { txt ->
-                            val d = txt.filter(Char::isDigit).toLongOrNull() ?: 50L
-                            edited = current.copy(durationMs = d)
-                        },
-                        label = { Text("Duración (ms)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    NumericOutlinedField(
+                        value = current.durationMs,
+                        onValidNumber = { edited = current.copy(durationMs = it) },
+                        label = "Duración (ms)",
+                        minValue = 1L,
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
-                        value = current.jitterRadius.toString(),
-                        onValueChange = { txt ->
-                            val j = txt.filter(Char::isDigit).toIntOrNull() ?: 0
-                            edited = current.copy(jitterRadius = j)
-                        },
-                        label = { Text("Jitter (px)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    NumericOutlinedField(
+                        value = current.jitterRadius.toLong(),
+                        onValidNumber = { edited = current.copy(jitterRadius = it.toInt()) },
+                        label = "Jitter (px)",
+                        minValue = 0L,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -604,14 +586,11 @@ fun BlockParamsSheetContent(
                     onLaunchEyedropper = onLaunchEyedropper,
                     onChange = { edited = current.copy(point = it) }
                 )
-                OutlinedTextField(
-                    value = current.durationMs.toString(),
-                    onValueChange = { txt ->
-                        val d = txt.filter(Char::isDigit).toLongOrNull() ?: 800L
-                        edited = current.copy(durationMs = d)
-                    },
-                    label = { Text("Duración (ms)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                NumericOutlinedField(
+                    value = current.durationMs,
+                    onValidNumber = { edited = current.copy(durationMs = it) },
+                    label = "Duración (ms)",
+                    minValue = 1L,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -635,14 +614,11 @@ fun BlockParamsSheetContent(
                     onLaunchEyedropper = onLaunchEyedropper,
                     onChange = { edited = current.copy(end = it) }
                 )
-                OutlinedTextField(
-                    value = current.durationMs.toString(),
-                    onValueChange = { txt ->
-                        val d = txt.filter(Char::isDigit).toLongOrNull() ?: 300L
-                        edited = current.copy(durationMs = d)
-                    },
-                    label = { Text("Duración del deslizamiento (ms)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                NumericOutlinedField(
+                    value = current.durationMs,
+                    onValidNumber = { edited = current.copy(durationMs = it) },
+                    label = "Duración del deslizamiento (ms)",
+                    minValue = 1L,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -655,14 +631,11 @@ fun BlockParamsSheetContent(
                     selected = current.varName,
                     onSelect = { edited = current.copy(varName = it) }
                 )
-                OutlinedTextField(
-                    value = current.value.toString(),
-                    onValueChange = { txt ->
-                        val v = txt.filterIndexed { i, c -> c.isDigit() || (i == 0 && c == '-') }.toIntOrNull() ?: 0
-                        edited = current.copy(value = v)
-                    },
-                    label = { Text("Nuevo valor") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                NumericOutlinedField(
+                    value = current.value.toLong(),
+                    onValidNumber = { edited = current.copy(value = it.toInt()) },
+                    label = "Nuevo valor",
+                    allowNegative = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -675,14 +648,11 @@ fun BlockParamsSheetContent(
                     selected = current.varName,
                     onSelect = { edited = current.copy(varName = it) }
                 )
-                OutlinedTextField(
-                    value = current.delta.toString(),
-                    onValueChange = { txt ->
-                        val v = txt.filterIndexed { i, c -> c.isDigit() || (i == 0 && c == '-') }.toIntOrNull() ?: 1
-                        edited = current.copy(delta = v)
-                    },
-                    label = { Text("Incremento (puede ser negativo)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                NumericOutlinedField(
+                    value = current.delta.toLong(),
+                    onValidNumber = { edited = current.copy(delta = it.toInt()) },
+                    label = "Incremento (puede ser negativo)",
+                    allowNegative = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -842,14 +812,11 @@ fun ConditionEditor(
                         selected = node.operator,
                         onSelect = { onChange(node.copy(operator = it)) }
                     )
-                    OutlinedTextField(
-                        value = node.thresholdMs.toString(),
-                        onValueChange = { txt ->
-                            val v = txt.filter(Char::isDigit).toLongOrNull() ?: 0L
-                            onChange(node.copy(thresholdMs = v))
-                        },
-                        label = { Text("Umbral (ms)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    NumericOutlinedField(
+                        value = node.thresholdMs,
+                        onValidNumber = { onChange(node.copy(thresholdMs = it)) },
+                        label = "Umbral (ms)",
+                        minValue = 0L,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -865,14 +832,11 @@ fun ConditionEditor(
                         selected = node.operator,
                         onSelect = { onChange(node.copy(operator = it)) }
                     )
-                    OutlinedTextField(
-                        value = node.value.toString(),
-                        onValueChange = { txt ->
-                            val v = txt.filterIndexed { i, c -> c.isDigit() || (i == 0 && c == '-') }.toIntOrNull() ?: 0
-                            onChange(node.copy(value = v))
-                        },
-                        label = { Text("Valor a comparar") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    NumericOutlinedField(
+                        value = node.value.toLong(),
+                        onValidNumber = { onChange(node.copy(value = it.toInt())) },
+                        label = "Valor a comparar",
+                        allowNegative = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -950,31 +914,27 @@ private fun PointRefEditor(
 
         when (ref) {
             is PointRef.Literal -> {
-                var pxX by remember(ref) { mutableStateOf((ref.xNorm * referenceWidth).roundToInt().toString()) }
-                var pxY by remember(ref) { mutableStateOf((ref.yNorm * referenceHeight).roundToInt().toString()) }
+                val expectedX = (ref.xNorm * referenceWidth).roundToInt().toLong()
+                val expectedY = (ref.yNorm * referenceHeight).roundToInt().toLong()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = pxX,
-                        onValueChange = { txt ->
-                            val clean = txt.filter(Char::isDigit)
-                            pxX = clean
-                            val x = (clean.toIntOrNull() ?: 0).coerceIn(0, referenceWidth)
+                    NumericOutlinedField(
+                        value = expectedX,
+                        onValidNumber = { x ->
                             onChange(ref.copy(xNorm = (x.toDouble() / referenceWidth.coerceAtLeast(1)).coerceIn(0.0, 1.0)))
                         },
-                        label = { Text("X (px)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        label = "X (px)",
+                        minValue = 0L,
+                        maxValue = referenceWidth.toLong(),
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
-                        value = pxY,
-                        onValueChange = { txt ->
-                            val clean = txt.filter(Char::isDigit)
-                            pxY = clean
-                            val y = (clean.toIntOrNull() ?: 0).coerceIn(0, referenceHeight)
+                    NumericOutlinedField(
+                        value = expectedY,
+                        onValidNumber = { y ->
                             onChange(ref.copy(yNorm = (y.toDouble() / referenceHeight.coerceAtLeast(1)).coerceIn(0.0, 1.0)))
                         },
-                        label = { Text("Y (px)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        label = "Y (px)",
+                        minValue = 0L,
+                        maxValue = referenceHeight.toLong(),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1139,4 +1099,48 @@ private fun CompareOpPicker(
             )
         }
     }
+}
+
+/**
+ * Campo numérico que permite borrar por completo o escribir "-" sin reinicializarse en cada tecla,
+ * sincronizándose solo cuando el valor cambia desde fuera (por ejemplo al rellenar desde el gotero).
+ */
+@Composable
+private fun NumericOutlinedField(
+    value: Long,
+    onValidNumber: (Long) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    allowNegative: Boolean = false,
+    minValue: Long = Long.MIN_VALUE,
+    maxValue: Long = Long.MAX_VALUE
+) {
+    var text by remember { mutableStateOf(value.toString()) }
+    var lastEmitted by remember { mutableStateOf(value) }
+
+    if (value != lastEmitted) {
+        lastEmitted = value
+        text = value.toString()
+    }
+
+    OutlinedTextField(
+        value = text,
+        onValueChange = { raw ->
+            val filtered = if (allowNegative) {
+                raw.filterIndexed { i, c -> c.isDigit() || (i == 0 && c == '-') }
+            } else {
+                raw.filter(Char::isDigit)
+            }
+            text = filtered
+            filtered.toLongOrNull()?.let { parsed ->
+                val clamped = parsed.coerceIn(minValue, maxValue)
+                lastEmitted = clamped
+                onValidNumber(clamped)
+            }
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = modifier
+    )
 }

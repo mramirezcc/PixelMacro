@@ -101,7 +101,7 @@ fun PermissionsScreen(
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
-                            text = if (status.areCriticalGranted) "Continuar al Dashboard" else "Permisos Requeridos",
+                            text = if (status.areCriticalGranted) "Continuar a Macros" else "Permisos Requeridos",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )

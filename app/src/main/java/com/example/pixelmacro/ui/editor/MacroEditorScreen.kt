@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -74,6 +75,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -601,9 +603,13 @@ fun MacroEditorScreen(
     if (showRenameDialog) {
         var newName by remember(macro.name) { mutableStateOf(macro.name) }
         var newDesc by remember(macro.description) { mutableStateOf(macro.description) }
+        var newMaxIterations by remember(macro.maxIterations) { mutableStateOf(macro.maxIterations.toString()) }
+        var newTimeoutSec by remember(macro.maxDurationMs) {
+            mutableStateOf((macro.maxDurationMs / 1000L).toString())
+        }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            title = { Text("Detalles de la Macro") },
+            title = { Text("Detalles y Límites de la Macro") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -620,12 +626,35 @@ fun MacroEditorScreen(
                         maxLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    OutlinedTextField(
+                        value = newMaxIterations,
+                        onValueChange = { newMaxIterations = it.filter(Char::isDigit) },
+                        label = { Text("Máx. iteraciones (0 = sin límite)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newTimeoutSec,
+                        onValueChange = { newTimeoutSec = it.filter(Char::isDigit) },
+                        label = { Text("Tiempo límite en segundos (0 = sin límite)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        macro = macro.copy(name = newName.trim(), description = newDesc.trim())
+                        val parsedIter = newMaxIterations.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                        val parsedTimeoutMs = (newTimeoutSec.toLongOrNull()?.coerceAtLeast(0L) ?: 0L) * 1000L
+                        macro = macro.copy(
+                            name = newName.trim(),
+                            description = newDesc.trim(),
+                            maxIterations = parsedIter,
+                            maxDurationMs = parsedTimeoutMs
+                        )
                         hasUnsavedChanges = true
                         showRenameDialog = false
                     },

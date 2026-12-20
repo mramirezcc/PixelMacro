@@ -221,4 +221,65 @@ class MacroEngineTest {
         assertEquals(ExecutionState.Idle, runner.state.value)
         assertTrue(tapTimestamp - startMs >= 200L)
     }
+
+    @Test
+    fun macroRunner_enforcesPerMacroMaxIterationsAndTimeout() = runBlocking {
+        var fakeTime = 0L
+        val executor = object : MacroActionExecutor {
+            override fun isReady(): Boolean = true
+            override suspend fun tap(x: Int, y: Int, durationMs: Long, jitterRadius: Int): GestureResult {
+                fakeTime += 500L
+                return GestureResult.Success
+            }
+            override suspend fun longPress(x: Int, y: Int, durationMs: Long): GestureResult = GestureResult.Success
+            override suspend fun swipe(startX: Int, startY: Int, endX: Int, endY: Int, durationMs: Long): GestureResult =
+                GestureResult.Success
+        }
+        val reader = object : MacroScreenReader {
+            override fun isReady(): Boolean = false
+            override suspend fun getPixelColorsInSameFrame(points: List<Pair<Int, Int>>): List<Int?>? = null
+        }
+
+        // Caso 1: límite de iteraciones configurado en la macro
+        val iterMacro = Macro(
+            name = "Iter Limit",
+            maxIterations = 2,
+            blocks = listOf(
+                MacroBlock.Repeat(
+                    count = 10,
+                    bodyBlocks = listOf(MacroBlock.Tap(point = PointRef.Literal(0.5, 0.5)))
+                )
+            )
+        )
+        val runner1 = MacroRunner(executor, reader, { fakeTime })
+        runner1.start(iterMacro, 1080, 2400, startupDelayMs = 0L)
+        for (i in 0 until 40) {
+            if (runner1.state.value is ExecutionState.Error) break
+            delay(20L)
+        }
+        assertTrue(runner1.state.value is ExecutionState.Error)
+        assertTrue((runner1.state.value as ExecutionState.Error).reason.contains("iteraciones"))
+
+        // Caso 2: timeout configurado en la macro
+        fakeTime = 0L
+        val timeoutMacro = Macro(
+            name = "Timeout Limit",
+            maxIterations = 0,
+            maxDurationMs = 1000L,
+            blocks = listOf(
+                MacroBlock.Repeat(
+                    count = 10,
+                    bodyBlocks = listOf(MacroBlock.Tap(point = PointRef.Literal(0.5, 0.5)))
+                )
+            )
+        )
+        val runner2 = MacroRunner(executor, reader, { fakeTime })
+        runner2.start(timeoutMacro, 1080, 2400, startupDelayMs = 0L)
+        for (i in 0 until 40) {
+            if (runner2.state.value is ExecutionState.Error) break
+            delay(20L)
+        }
+        assertTrue(runner2.state.value is ExecutionState.Error)
+        assertTrue((runner2.state.value as ExecutionState.Error).reason.contains("Tiempo límite"))
+    }
 }

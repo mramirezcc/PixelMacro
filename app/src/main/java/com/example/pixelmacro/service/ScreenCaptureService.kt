@@ -18,8 +18,6 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.IBinder
 import android.util.Log
 import android.view.WindowManager
@@ -32,6 +30,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -44,11 +44,8 @@ class ScreenCaptureService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
-    private var captureThread: HandlerThread? = null
-    private var captureHandler: Handler? = null
 
-    private val frameLock = Any()
-    private var latestImage: Image? = null
+    private val captureMutex = Mutex()
 
     private var screenWidth: Int = 1080
     private var screenHeight: Int = 2400
@@ -172,53 +169,30 @@ class ScreenCaptureService : Service() {
         screenDensity = resources.configuration.densityDpi
     }
 
-    private fun ensureCaptureHandler(): Handler {
-        val existing = captureHandler
-        if (existing != null && captureThread?.isAlive == true) {
-            return existing
-        }
-        val thread = HandlerThread("PixelMacroCaptureThread").apply { start() }
-        captureThread = thread
-        return Handler(thread.looper).also { captureHandler = it }
-    }
-
     private fun createConfiguredImageReader(width: Int, height: Int): ImageReader {
-        val handler = ensureCaptureHandler()
+        // RNF-01: máximo 2 imágenes en cola y lectura directa bajo demanda sin listener continuo
         return ImageReader.newInstance(
             width,
             height,
             PixelFormat.RGBA_8888,
-            3
-        ).apply {
-            setOnImageAvailableListener({ reader ->
-                val newImage = try {
-                    reader.acquireLatestImage()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Error adquiriendo frame de ImageReader: ${e.message}")
-                    null
-                } ?: return@setOnImageAvailableListener
-
-                synchronized(frameLock) {
-                    latestImage?.close()
-                    latestImage = newImage
-                }
-            }, handler)
-        }
+            2
+        )
     }
 
     private fun setupVirtualDisplay() {
         val reader = createConfiguredImageReader(screenWidth, screenHeight)
         imageReader = reader
 
+        // RNF-02: VirtualDisplay inicia con surface = null para evitar composición GPU continua en reposo
         virtualDisplay = mediaProjection?.createVirtualDisplay(
             "PixelMacro_VirtualDisplay",
             screenWidth,
             screenHeight,
             screenDensity,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader.surface,
             null,
-            captureHandler
+            null,
+            null
         )
     }
 
@@ -234,18 +208,23 @@ class ScreenCaptureService : Service() {
         if (screenWidth != oldW || screenHeight != oldH || screenDensity != oldDensity) {
             val oldReader = imageReader
             val newReader = createConfiguredImageReader(screenWidth, screenHeight)
-
-            synchronized(frameLock) {
-                latestImage?.close()
-                latestImage = null
-            }
-
             imageReader = newReader
+            virtualDisplay?.setSurface(null)
             virtualDisplay?.resize(screenWidth, screenHeight, screenDensity)
-            virtualDisplay?.setSurface(newReader.surface)
-            oldReader?.setOnImageAvailableListener(null, null)
+            drainImageReader(oldReader)
             oldReader?.close()
             Log.i(TAG, "VirtualDisplay redimensionado a ${screenWidth}x${screenHeight} (${screenDensity}dpi)")
+        }
+    }
+
+    private fun drainImageReader(reader: ImageReader?) {
+        if (reader == null) return
+        try {
+            while (true) {
+                val stale = reader.acquireLatestImage() ?: break
+                stale.close()
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -274,67 +253,96 @@ class ScreenCaptureService : Service() {
     }
 
     /**
-     * Extrae el color de un píxel en las coordenadas (x, y) de forma On-Demand.
-     * Lee el último frame disponible mantenido por el ImageReader sin bloquear la cola.
+     * Conecta temporalmente el ImageReader al VirtualDisplay para extraer un único frame fresco,
+     * cierra el Image en finally (RNF-01) y vuelve a desconectar la superficie (0 FPS en reposo, RNF-02).
      */
-    suspend fun getPixelColor(x: Int, y: Int): Int? = withContext(Dispatchers.Default) {
-        if (imageReader == null) return@withContext null
+    private suspend fun <T> withSingleFrame(action: (Image) -> T): T? =
+        withContext(Dispatchers.Default) {
+            captureMutex.withLock {
+                val reader = imageReader ?: return@withContext null
+                val vd = virtualDisplay ?: return@withContext null
 
-        for (attempt in 1..6) {
-            synchronized(frameLock) {
-                val image = latestImage
-                if (image != null) {
-                    return@withContext readPixelFromImage(image, x, y)
+                drainImageReader(reader)
+                try {
+                    vd.setSurface(reader.surface)
+
+                    var image: Image? = null
+                    for (attempt in 1..8) {
+                        image = try {
+                            reader.acquireLatestImage()
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Error adquiriendo frame de ImageReader: ${e.message}")
+                            null
+                        }
+                        if (image != null) break
+                        delay(16L)
+                    }
+
+                    // Reintento único reconectando superficie si la pantalla estaba completamente estática
+                    if (image == null) {
+                        vd.setSurface(null)
+                        delay(16L)
+                        vd.setSurface(reader.surface)
+                        for (attempt in 1..6) {
+                            image = try {
+                                reader.acquireLatestImage()
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (image != null) break
+                            delay(20L)
+                        }
+                    }
+
+                    if (image == null) {
+                        Log.w(TAG, "No se pudo adquirir ningún frame de ImageReader.")
+                        return@withContext null
+                    }
+
+                    try {
+                        action(image)
+                    } finally {
+                        image.close() // Liberación determinista inmediata (RNF-01)
+                    }
+                } finally {
+                    try {
+                        vd.setSurface(null)
+                    } catch (_: Exception) {
+                    }
+                    drainImageReader(reader)
                 }
             }
-            delay(25L)
         }
 
-        Log.w(TAG, "No se pudo adquirir ningún frame de ImageReader.")
-        null
+    /**
+     * Extrae el color de un píxel en las coordenadas (x, y) de forma estrictamente On-Demand.
+     */
+    suspend fun getPixelColor(x: Int, y: Int): Int? = withSingleFrame { image ->
+        readPixelFromImage(image, x, y)
     }
 
     /**
      * Lee múltiples píxeles sobre el mismo frame para condiciones compuestas (AND / OR),
-     * evitando adquisiciones redundantes en el mismo instante de evaluación.
+     * cerrando el Image inmediatamente al terminar.
      */
-    suspend fun getPixelColorsInSameFrame(points: List<Pair<Int, Int>>): List<Int?>? =
-        withContext(Dispatchers.Default) {
-            if (imageReader == null) return@withContext null
-            if (points.isEmpty()) return@withContext emptyList()
-
-            for (attempt in 1..6) {
-                synchronized(frameLock) {
-                    val image = latestImage
-                    if (image != null) {
-                        return@withContext points.map { (px, py) ->
-                            readPixelFromImage(image, px, py)
-                        }
-                    }
-                }
-                delay(25L)
-            }
-
-            Log.w(TAG, "No se pudo adquirir ningún frame de ImageReader para evaluación compuesta.")
-            null
+    suspend fun getPixelColorsInSameFrame(points: List<Pair<Int, Int>>): List<Int?>? {
+        if (points.isEmpty()) return emptyList()
+        return withSingleFrame { image ->
+            points.map { (px, py) -> readPixelFromImage(image, px, py) }
         }
+    }
 
     private fun releaseCaptureResources() {
+        try {
+            virtualDisplay?.setSurface(null)
+        } catch (_: Exception) {
+        }
         virtualDisplay?.release()
         virtualDisplay = null
 
-        imageReader?.setOnImageAvailableListener(null, null)
+        drainImageReader(imageReader)
         imageReader?.close()
         imageReader = null
-
-        synchronized(frameLock) {
-            latestImage?.close()
-            latestImage = null
-        }
-
-        captureThread?.quitSafely()
-        captureThread = null
-        captureHandler = null
 
         mediaProjection?.stop()
         mediaProjection = null
