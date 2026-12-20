@@ -1,0 +1,19 @@
+# Keep rules for kotlinx.serialization polymorphic macro models under R8
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+-keep,includedescriptorclasses class com.example.pixelmacro.domain.model.**$$serializer { *; }
+-keepclassmembers class com.example.pixelmacro.domain.model.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.pixelmacro.domain.model.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep class com.example.pixelmacro.domain.model.** { *; }
