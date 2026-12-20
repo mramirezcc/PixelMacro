@@ -24,6 +24,7 @@ import com.example.pixelmacro.ui.editor.MacroEditorScreen
 import com.example.pixelmacro.ui.macros.MainMacrosScreen
 import com.example.pixelmacro.ui.permissions.PermissionsScreen
 import com.example.pixelmacro.ui.theme.PixelMacroTheme
+import com.example.pixelmacro.util.AppPreferences
 import com.example.pixelmacro.util.PermissionManager
 import com.example.pixelmacro.util.PermissionStatus
 
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        AppPreferences.init(this)
         MacroRepository.init(this)
         refreshPermissions()
         // Si ya tiene los permisos críticos, arranca directo en la lista de macros

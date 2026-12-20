@@ -31,6 +31,8 @@ import com.example.pixelmacro.engine.MacroEngine
 import com.example.pixelmacro.overlay.OverlayLifecycleOwner
 import com.example.pixelmacro.overlay.ui.OverlayContent
 import com.example.pixelmacro.overlay.ui.OverlayMode
+import com.example.pixelmacro.util.AppPreferences
+import com.example.pixelmacro.util.HapticFeedbackHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,6 +75,7 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        AppPreferences.init(this)
         MacroRepository.init(this)
         createNotificationChannel()
         initForegroundService()
@@ -112,28 +115,49 @@ class OverlayService : Service() {
             registerReceiver(screenOffReceiver, filter)
         }
 
-        // Sincronizar cambios de estado del motor con el modo visual del overlay
+        // Sincronizar cambios de estado del motor con el modo visual, vibración y auto-detención de captura
         serviceScope.launch {
+            var wasExecuting = false
             MacroEngine.state.collect { state ->
                 when (state) {
                     is ExecutionState.Running -> {
+                        if (!wasExecuting) {
+                            HapticFeedbackHelper.pulseStart(this@OverlayService)
+                        }
+                        wasExecuting = true
                         if (currentMode != OverlayMode.RUNNING_COMPACT) {
                             currentMode = OverlayMode.RUNNING_COMPACT
                             snapWindowToLeftEdge()
                         }
                     }
+                    is ExecutionState.Paused -> {
+                        wasExecuting = true
+                    }
                     is ExecutionState.Idle -> {
+                        if (wasExecuting) {
+                            HapticFeedbackHelper.pulseStop(this@OverlayService)
+                            if (AppPreferences.autoStopCaptureOnFinish.value && ScreenCaptureManager.isReady()) {
+                                ScreenCaptureManager.stopCapture(this@OverlayService)
+                            }
+                        }
+                        wasExecuting = false
                         if (currentMode == OverlayMode.RUNNING_COMPACT) {
                             currentMode = OverlayMode.HANDLE
                             snapWindowToLeftEdge()
                         }
                     }
                     is ExecutionState.Error -> {
+                        if (wasExecuting) {
+                            HapticFeedbackHelper.pulseStop(this@OverlayService)
+                            if (AppPreferences.autoStopCaptureOnFinish.value && ScreenCaptureManager.isReady()) {
+                                ScreenCaptureManager.stopCapture(this@OverlayService)
+                            }
+                        }
+                        wasExecuting = false
                         if (currentMode == OverlayMode.RUNNING_COMPACT) {
                             currentMode = OverlayMode.DRAWER
                         }
                     }
-                    is ExecutionState.Paused -> Unit
                 }
             }
         }
@@ -184,10 +208,10 @@ class OverlayService : Service() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Barra Flotante Game Turbo",
+            "Barra Flotante PixelMacro",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Mantiene activa la barra lateral de control sobre juegos"
+            description = "Mantiene activa la barra flotante de control sobre tus aplicaciones"
             setShowBadge(false)
         }
         val manager = getSystemService(NotificationManager::class.java)
@@ -206,9 +230,9 @@ class OverlayService : Service() {
         )
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("PixelMacro: Barra Lateral Activa")
-            .setContentText("Desliza la pestaña en el borde de tu pantalla para abrir los controles.")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("PixelMacro: Barra Flotante Activa")
+            .setContentText("Toca la pestaña lateral para abrir los controles de tus macros.")
+            .setSmallIcon(R.drawable.ic_notification_pixelmacro)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

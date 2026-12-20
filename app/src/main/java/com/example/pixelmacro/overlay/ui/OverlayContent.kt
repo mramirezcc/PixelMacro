@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -69,17 +71,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.pixelmacro.R
 import com.example.pixelmacro.capture.EyedropperCaptureStore
 import com.example.pixelmacro.capture.ScreenCaptureManager
 import com.example.pixelmacro.data.repository.MacroRepository
 import com.example.pixelmacro.engine.ExecutionState
 import com.example.pixelmacro.engine.MacroEngine
 import com.example.pixelmacro.gesture.GestureManager
+import com.example.pixelmacro.util.AppPreferences
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -87,9 +92,9 @@ import kotlin.math.roundToInt
 
 enum class OverlayMode {
     HANDLE,          // Pestaña lateral retraída
-    DRAWER,          // Panel de control estilo Game Turbo
+    DRAWER,          // Panel de control flotante
     EYEDROPPER,      // Herramienta de gotero flotante
-    RUNNING_COMPACT  // Botón Kill-Switch compacto durante ejecución
+    RUNNING_COMPACT  // Botón compacto de parada durante ejecución
 }
 
 @Composable
@@ -107,6 +112,7 @@ fun OverlayContent(
     val coroutineScope = rememberCoroutineScope()
     val executionState by MacroEngine.state.collectAsState()
     val isCapturing by ScreenCaptureManager.isCapturing.collectAsState()
+    val autoStopCapture by AppPreferences.autoStopCaptureOnFinish.collectAsState()
     val macros by MacroRepository.macros.collectAsState()
     val activeMacroId by MacroRepository.activeMacroId.collectAsState()
     val activeMacro = macros.firstOrNull { it.id == activeMacroId } ?: macros.firstOrNull()
@@ -143,7 +149,7 @@ fun OverlayContent(
                 ) {
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
-                        contentDescription = "Expandir menú Game Turbo",
+                        contentDescription = "Expandir barra flotante",
                         tint = Color(0xFF64B5F6),
                         modifier = Modifier.size(24.dp)
                     )
@@ -152,7 +158,7 @@ fun OverlayContent(
         }
 
         OverlayMode.DRAWER -> {
-            // Panel expandido estilo Game Turbo
+            // Panel expandido de control
             var showMacroSelector by remember { mutableStateOf(false) }
             val isRunning = executionState is ExecutionState.Running
             val isPaused = executionState is ExecutionState.Paused
@@ -189,19 +195,31 @@ fun OverlayContent(
                             is ExecutionState.Error -> Color(0xFFEF5350)
                             is ExecutionState.Idle -> Color(0xFF64B5F6)
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .background(indicatorColor, CircleShape)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFF8B00DB),
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.pixelmacro_logo),
+                                contentDescription = "PixelMacro",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Game Turbo Bar",
+                            text = "PixelMacro",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             modifier = Modifier.weight(1f)
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .background(indicatorColor, CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         IconButton(
                             onClick = { onModeChange(OverlayMode.HANDLE) },
                             modifier = Modifier.size(28.dp)
@@ -449,6 +467,28 @@ fun OverlayContent(
                             }
                         }
 
+                        // Opción para detener captura automáticamente al terminar macro
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0x14FFFFFF), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "Detener captura al terminar",
+                                color = Color.LightGray,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = autoStopCapture,
+                                onCheckedChange = { enabled ->
+                                    AppPreferences.setAutoStopCaptureOnFinish(context, enabled)
+                                }
+                            )
+                        }
+
                         // Volver a la App principal
                         OutlinedButton(
                             onClick = onOpenApp,
@@ -481,7 +521,7 @@ fun OverlayContent(
         }
 
         OverlayMode.RUNNING_COMPACT -> {
-            // Botón flotante compacto con Kill-Switch siempre accesible
+            // Barra flotante compacta con botón de parada siempre accesible
             val isPaused = executionState is ExecutionState.Paused
             val macroTitle = when (val st = executionState) {
                 is ExecutionState.Running -> "${st.macroName} #${st.iterationCount}"
@@ -548,7 +588,7 @@ fun OverlayContent(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Stop,
-                            contentDescription = "Detener (Kill-Switch)",
+                            contentDescription = "Detener macro",
                             tint = Color.White,
                             modifier = Modifier.size(15.dp)
                         )
