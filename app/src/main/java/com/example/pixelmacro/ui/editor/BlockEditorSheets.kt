@@ -228,7 +228,7 @@ fun VariablesSheetContent(
                                 is MacroVariable.PointVar -> {
                                     val px = (variable.xNorm * referenceWidth).roundToInt()
                                     val py = (variable.yNorm * referenceHeight).roundToInt()
-                                    "($px, $py) px • norm (${String.format("%.3f", variable.xNorm)}, ${String.format("%.3f", variable.yNorm)})"
+                                    "Posición: ($px, $py) px"
                                 }
                                 is MacroVariable.ColorVar -> variable.hex
                                 is MacroVariable.IntVar -> "Inicial: ${variable.initialValue}"
@@ -569,7 +569,7 @@ fun BlockParamsSheetContent(
                     NumericOutlinedField(
                         value = current.jitterRadius.toLong(),
                         onValidNumber = { edited = current.copy(jitterRadius = it.toInt()) },
-                        label = "Jitter (px)",
+                        label = "Variación aleatoria (px)",
                         minValue = 0L,
                         modifier = Modifier.weight(1f)
                     )
@@ -784,7 +784,7 @@ fun ConditionEditor(
                         onChange = { onChange(node.copy(color = it)) }
                     )
                     Text(
-                        text = "Tolerancia euclidiana: ${node.tolerancePercent}%",
+                        text = "Tolerancia de color: ${node.tolerancePercent}%",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Slider(

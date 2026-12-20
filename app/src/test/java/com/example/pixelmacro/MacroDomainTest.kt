@@ -51,9 +51,9 @@ class MacroDomainTest {
 
         val result = MacroValidator.validate(invalid)
         assertFalse(result.isValid)
-        assertTrue(result.errors.any { it.contains("tickDelayMs") })
+        assertTrue(result.errors.any { it.contains("30 ms") })
         assertTrue(result.errors.any { it.contains("no_existe") })
-        assertTrue(result.errors.any { it.contains("tolerancePercent") })
+        assertTrue(result.errors.any { it.contains("tolerancia") })
     }
 
     @Test

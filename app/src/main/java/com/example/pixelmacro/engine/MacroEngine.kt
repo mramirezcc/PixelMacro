@@ -122,7 +122,7 @@ class MacroRunner(
             _state.value = ExecutionState.Error(
                 macroId = macro.id,
                 macroName = macro.name,
-                reason = "La captura de pantalla (MediaProjection) no está activa."
+                reason = "La captura de pantalla no está activa. Concede el permiso para leer colores en pantalla."
             )
             return
         }
@@ -449,7 +449,7 @@ class MacroRunner(
                 throw MacroAbortException("Servicio de captura de pantalla no disponible.")
             }
             screenReader.getPixelColorsInSameFrame(pixelPoints)
-                ?: throw MacroAbortException("No se pudo obtener el fotograma de pantalla.")
+                ?: throw MacroAbortException("No se pudo leer la pantalla en este momento.")
         } else {
             emptyList()
         }

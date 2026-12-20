@@ -1,6 +1,7 @@
 package com.example.pixelmacro.ui.permissions
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,14 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -41,9 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.pixelmacro.R
 import com.example.pixelmacro.util.PermissionStatus
 
 @Composable
@@ -124,7 +125,7 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Superposición sobre otras apps",
-                    description = "Necesario para desplegar la barra lateral estilo Game Turbo y la herramienta de gotero sobre tus juegos.",
+                    description = "Necesario para mostrar la barra flotante de control y el gotero de color sobre tus aplicaciones.",
                     isGranted = status.isOverlayGranted,
                     isRequired = true,
                     icon = Icons.Default.Layers,
@@ -135,7 +136,7 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Servicio de Accesibilidad",
-                    description = "Permite simular toques exactos, swipes y gestos sin requerir Root ni comandos ADB permanentes.",
+                    description = "Permite realizar toques y deslizamientos automáticos en pantalla cuando ejecutes tus macros.",
                     isGranted = status.isAccessibilityGranted,
                     isRequired = true,
                     icon = Icons.Default.TouchApp,
@@ -146,7 +147,7 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Notificaciones de Estado",
-                    description = "Mantiene visible la notificación del servicio en primer plano y ofrece controles rápidos de parada.",
+                    description = "Mantiene visible el estado de la barra flotante y la captura de pantalla mientras están activas.",
                     isGranted = status.isNotificationGranted,
                     isRequired = false,
                     icon = Icons.Default.Notifications,
@@ -157,7 +158,7 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Exclusión de Ahorro de Batería",
-                    description = "Evita que Android congele o cierre la macro tras varias horas continuas de farmeo en tu juego idle.",
+                    description = "Evita que Android pause o cierre PixelMacro mientras una macro está en ejecución.",
                     isGranted = status.isBatteryOptimizationIgnored,
                     isRequired = false,
                     icon = Icons.Default.BatteryChargingFull,
@@ -179,17 +180,14 @@ private fun HeaderSection() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF8B00DB),
                 modifier = Modifier.size(48.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .padding(10.dp)
-                        .fillMaxSize()
+                Image(
+                    painter = painterResource(id = R.drawable.pixelmacro_logo),
+                    contentDescription = "Logo de PixelMacro",
+                    modifier = Modifier.fillMaxSize()
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
@@ -209,7 +207,7 @@ private fun HeaderSection() {
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "Para interactuar con la pantalla y ejecutar macros en tus juegos sin root, PixelMacro requiere los siguientes permisos del sistema.",
+            text = "Para automatizar toques y leer colores en pantalla, PixelMacro necesita los siguientes permisos del sistema.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

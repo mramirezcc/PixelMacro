@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SaveAlt
@@ -78,11 +78,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.pixelmacro.R
 import com.example.pixelmacro.data.json.MacroJsonCodec
 import com.example.pixelmacro.data.repository.MacroRepository
 import com.example.pixelmacro.domain.model.Macro
@@ -121,10 +123,26 @@ fun MainMacrosScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = "PixelMacro",
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF8B00DB),
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.pixelmacro_logo),
+                                contentDescription = "PixelMacro",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Text(
+                            text = "PixelMacro",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 },
                 actions = {
                     FilledTonalButton(
@@ -145,7 +163,7 @@ fun MainMacrosScreen(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isOverlayShowing) "Cerrar Bar" else "Overlay",
+                            text = if (isOverlayShowing) "Ocultar" else "Barra",
                             fontSize = 12.sp
                         )
                     }
@@ -329,14 +347,13 @@ private fun EmptyMacrosState(
     ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(72.dp)
+            color = Color(0xFF8B00DB),
+            modifier = Modifier.size(76.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.Layers,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(18.dp)
+            Image(
+                painter = painterResource(id = R.drawable.pixelmacro_logo),
+                contentDescription = "Logo de PixelMacro",
+                modifier = Modifier.fillMaxSize()
             )
         }
 
@@ -351,7 +368,7 @@ private fun EmptyMacrosState(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = "Crea una macro con bloques modulares (CONTROL, CONDICION, GESTO, VARIABLE) o importa un JSON existente.",
+            text = "Crea tu primera macro con bloques visuales o importa un archivo JSON para comenzar.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

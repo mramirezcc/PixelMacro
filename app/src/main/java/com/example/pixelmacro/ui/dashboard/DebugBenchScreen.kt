@@ -191,13 +191,13 @@ fun DebugBenchScreen(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Modo Overlay (Game Turbo)",
+                                text = "Barra Flotante",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isOverlayShowing) Color(0xFF1B5E20) else MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                text = if (isOverlayShowing) "La barra lateral está visible en tu pantalla." else "Abre el menú flotante lateral para usar tus macros sobre tu juego.",
+                                text = if (isOverlayShowing) "La barra flotante está visible en tu pantalla." else "Abre la barra flotante para controlar tus macros sobre otras aplicaciones.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (isOverlayShowing) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
@@ -265,7 +265,7 @@ fun DebugBenchScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (isCapturing) "Servicio Activo (On-Demand)" else "Servicio Inactivo",
+                                text = if (isCapturing) "Captura activa" else "Captura inactiva",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isCapturing) Color(0xFF2E7D32) else MaterialTheme.colorScheme.outline,
                                 fontWeight = FontWeight.SemiBold
@@ -274,7 +274,7 @@ fun DebugBenchScreen(
                     }
 
                     Text(
-                        text = "Permite extraer colores de píxeles bajo demanda sin guardar imágenes en disco ni consumir GPU constante.",
+                        text = "Permite leer el color de cualquier punto de la pantalla sin guardar capturas en tu dispositivo.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -347,13 +347,13 @@ fun DebugBenchScreen(
                                 val x = inputX.toIntOrNull() ?: 0
                                 val y = inputY.toIntOrNull() ?: 0
                                 coroutineScope.launch {
-                                    captureStatusText = "Extrayendo frame y analizando píxel en ($x, $y)..."
+                                    captureStatusText = "Leyendo color en ($x, $y)..."
                                     val color = ScreenCaptureManager.getPixelColor(x, y)
                                     if (color != null) {
                                         capturedColorInt = color
-                                        captureStatusText = "Píxel leído exitosamente."
+                                        captureStatusText = "Color leído correctamente."
                                     } else {
-                                        captureStatusText = "Error: no se pudo obtener el fotograma."
+                                        captureStatusText = "No se pudo leer el color en este momento."
                                     }
                                 }
                             },
@@ -418,7 +418,7 @@ fun DebugBenchScreen(
                                     .padding(12.dp)
                             ) {
                                 Text(
-                                    text = "Prueba de Condición: IF (Pixel == Target Color)",
+                                    text = "Prueba de coincidencia de color",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -517,12 +517,12 @@ fun DebugBenchScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "Banco de Pruebas de Gestos",
+                                text = "Prueba de Toques y Gestos",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Validación de Accesibilidad",
+                                text = "Comprobación de accesibilidad",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -530,7 +530,7 @@ fun DebugBenchScreen(
                     }
 
                     Text(
-                        text = "Verifica que el servicio inyecte toques y gestos reales sin intervención de tu dedo.",
+                        text = "Comprueba que PixelMacro puede tocar y deslizar correctamente en tu pantalla.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -616,7 +616,7 @@ fun DebugBenchScreen(
                                         delay(1000L)
                                     }
                                     testCountdown = 0
-                                    testStatusText = "Inyectando tap en (${coords.first}, ${coords.second})..."
+                                    testStatusText = "Realizando toque en (${coords.first}, ${coords.second})..."
 
                                     val result = GestureManager.tap(
                                         x = coords.first,
@@ -628,7 +628,7 @@ fun DebugBenchScreen(
                                     when (result) {
                                         is GestureResult.Success -> {
                                             isTestSuccess = true
-                                            testStatusText = "¡Gesto simulado con éxito por Accesibilidad!"
+                                            testStatusText = "¡Toque ejecutado con éxito!"
                                         }
                                         is GestureResult.ServiceNotConnected -> {
                                             isTestSuccess = false

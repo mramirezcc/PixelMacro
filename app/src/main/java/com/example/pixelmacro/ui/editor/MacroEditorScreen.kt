@@ -219,7 +219,7 @@ fun MacroEditorScreen(
                 is EditorSelection.StatementSlot -> {
                     Toast.makeText(
                         context,
-                        "Type-Safe: Selecciona la ranura CONDICION de un IF o WHILE.",
+                        "Selecciona primero la condición de un bloque IF o WHILE.",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -233,7 +233,7 @@ fun MacroEditorScreen(
                 is EditorSelection.ConditionSlot -> {
                     Toast.makeText(
                         context,
-                        "Type-Safe: En una ranura de condición solo encajan bloques CONDICION.",
+                        "En este espacio solo puedes colocar bloques de condición.",
                         Toast.LENGTH_SHORT
                     ).show()
                 }

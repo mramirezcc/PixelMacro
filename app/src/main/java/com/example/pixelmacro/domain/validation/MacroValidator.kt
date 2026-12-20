@@ -25,10 +25,10 @@ object MacroValidator {
         val errors = mutableListOf<String>()
 
         if (macro.schemaVersion !in 1..Macro.CURRENT_SCHEMA_VERSION) {
-            errors += "schemaVersion (${macro.schemaVersion}) no soportada (máx. ${Macro.CURRENT_SCHEMA_VERSION})."
+            errors += "Versión de archivo (${macro.schemaVersion}) no compatible con esta app."
         }
         if (macro.id.isBlank()) {
-            errors += "El campo id de la macro no puede estar vacío."
+            errors += "La macro no tiene un identificador válido."
         }
         if (macro.name.isBlank()) {
             errors += "El nombre de la macro no puede estar vacío."
@@ -37,10 +37,10 @@ object MacroValidator {
             errors += "La resolución de referencia (${macro.referenceWidth}x${macro.referenceHeight}) debe ser positiva."
         }
         if (macro.maxIterations < 0) {
-            errors += "maxIterations (${macro.maxIterations}) no puede ser negativo."
+            errors += "El límite de iteraciones (${macro.maxIterations}) no puede ser negativo."
         }
         if (macro.maxDurationMs < 0L) {
-            errors += "maxDurationMs (${macro.maxDurationMs}) no puede ser negativo."
+            errors += "El tiempo límite (${macro.maxDurationMs}) no puede ser negativo."
         }
 
         val varMap = mutableMapOf<String, MacroVariable>()
@@ -93,7 +93,7 @@ object MacroValidator {
                 }
                 is MacroBlock.While -> {
                     if (block.tickDelayMs < 30L) {
-                        errors += "$label (WHILE): tickDelayMs debe ser >= 30 ms."
+                        errors += "$label (WHILE): la pausa entre ciclos debe ser al menos 30 ms."
                     }
                     validateCondition(block.condition, varMap, errors, label)
                     validateBlockList(block.bodyBlocks, varMap, errors, "${block.id}.DO")
@@ -102,39 +102,39 @@ object MacroValidator {
                     if (block.countVarName != null) {
                         validateVarReference(block.countVarName, VariableType.INT, varMap, errors, label)
                     } else if (block.count < 1) {
-                        errors += "$label (REPEAT): count debe ser >= 1."
+                        errors += "$label (REPEAT): el número de repeticiones debe ser al menos 1."
                     }
                     validateBlockList(block.bodyBlocks, varMap, errors, "${block.id}.DO")
                 }
                 is MacroBlock.Wait -> {
                     if (block.durationMs < 1L) {
-                        errors += "$label (WAIT): durationMs debe ser >= 1 ms."
+                        errors += "$label (WAIT): la duración debe ser al menos 1 ms."
                     }
                     if (block.randomVarianceMs < 0L) {
-                        errors += "$label (WAIT): randomVarianceMs no puede ser negativo."
+                        errors += "$label (WAIT): la variación aleatoria no puede ser negativa."
                     }
                 }
                 is MacroBlock.Break, is MacroBlock.Stop -> Unit
                 is MacroBlock.Tap -> {
                     validatePointRef(block.point, varMap, errors, "$label (TAP)")
                     if (block.durationMs < 1L) {
-                        errors += "$label (TAP): durationMs debe ser >= 1 ms."
+                        errors += "$label (TAP): la duración debe ser al menos 1 ms."
                     }
                     if (block.jitterRadius < 0) {
-                        errors += "$label (TAP): jitterRadius no puede ser negativo."
+                        errors += "$label (TAP): la variación aleatoria no puede ser negativa."
                     }
                 }
                 is MacroBlock.LongPress -> {
                     validatePointRef(block.point, varMap, errors, "$label (LONG_PRESS)")
                     if (block.durationMs < 1L) {
-                        errors += "$label (LONG_PRESS): durationMs debe ser >= 1 ms."
+                        errors += "$label (LONG_PRESS): la duración debe ser al menos 1 ms."
                     }
                 }
                 is MacroBlock.Swipe -> {
                     validatePointRef(block.start, varMap, errors, "$label (SWIPE inicio)")
                     validatePointRef(block.end, varMap, errors, "$label (SWIPE fin)")
                     if (block.durationMs < 1L) {
-                        errors += "$label (SWIPE): durationMs debe ser >= 1 ms."
+                        errors += "$label (SWIPE): la duración debe ser al menos 1 ms."
                     }
                 }
                 is MacroBlock.SetIntVar -> {
@@ -161,16 +161,16 @@ object MacroValidator {
     ) {
         when (condition) {
             is ConditionNode.PixelMatch -> {
-                validatePointRef(condition.point, varMap, errors, "$ownerLabel -> PIXEL_MATCH")
-                validateColorRef(condition.color, varMap, errors, "$ownerLabel -> PIXEL_MATCH")
+                validatePointRef(condition.point, varMap, errors, "$ownerLabel -> Color en píxel")
+                validateColorRef(condition.color, varMap, errors, "$ownerLabel -> Color en píxel")
                 if (condition.tolerancePercent !in 0..100) {
-                    errors += "$ownerLabel -> PIXEL_MATCH: tolerancePercent (${condition.tolerancePercent}) debe estar entre 0 y 100."
+                    errors += "$ownerLabel -> Color en píxel: la tolerancia (${condition.tolerancePercent}%) debe estar entre 0 y 100."
                 }
             }
             is ConditionNode.TimerCompare -> {
-                validateVarReference(condition.timerName, VariableType.TIMER, varMap, errors, "$ownerLabel -> TIMER_COMPARE")
+                validateVarReference(condition.timerName, VariableType.TIMER, varMap, errors, "$ownerLabel -> Temporizador")
                 if (condition.thresholdMs < 0L) {
-                    errors += "$ownerLabel -> TIMER_COMPARE: thresholdMs no puede ser negativo."
+                    errors += "$ownerLabel -> Temporizador: el tiempo umbral no puede ser negativo."
                 }
             }
             is ConditionNode.VarCompare -> {
