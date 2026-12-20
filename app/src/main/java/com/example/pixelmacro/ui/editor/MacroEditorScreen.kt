@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,10 +47,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -120,6 +121,7 @@ private fun categoryAccentColor(category: BlockCategory): Color = when (category
 @Composable
 fun MacroEditorScreen(
     initialMacro: Macro,
+    onLaunchEyedropper: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -556,6 +558,7 @@ fun MacroEditorScreen(
                     variables = macro.variables,
                     referenceWidth = macro.referenceWidth,
                     referenceHeight = macro.referenceHeight,
+                    onLaunchEyedropper = onLaunchEyedropper,
                     onSave = { updatedBlock ->
                         updateBlocks(MacroBlockTreeOps.updateBlockById(macro.blocks, id) { updatedBlock })
                         editingBlockId = null
@@ -582,6 +585,7 @@ fun MacroEditorScreen(
                     macro = macro.copy(variables = updatedVars)
                     hasUnsavedChanges = true
                 },
+                onLaunchEyedropper = onLaunchEyedropper,
                 onClose = { showVariablesSheet = false }
             )
         }
@@ -1211,6 +1215,7 @@ private fun StatementInsertSlot(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditorBottomPalette(
     selectedTab: BlockCategory,
@@ -1239,7 +1244,11 @@ private fun EditorBottomPalette(
         shadowElevation = 8.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+        ) {
             Text(
                 text = selectionLabel,
                 style = MaterialTheme.typography.labelSmall,
@@ -1247,7 +1256,7 @@ private fun EditorBottomPalette(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
 
-            TabRow(
+            PrimaryTabRow(
                 selectedTabIndex = BlockCategory.entries.indexOf(selectedTab),
                 containerColor = Color.Transparent
             ) {

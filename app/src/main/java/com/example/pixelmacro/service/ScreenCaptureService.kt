@@ -294,6 +294,31 @@ class ScreenCaptureService : Service() {
         null
     }
 
+    /**
+     * Lee múltiples píxeles sobre el mismo frame para condiciones compuestas (AND / OR),
+     * evitando adquisiciones redundantes en el mismo instante de evaluación.
+     */
+    suspend fun getPixelColorsInSameFrame(points: List<Pair<Int, Int>>): List<Int?>? =
+        withContext(Dispatchers.Default) {
+            if (imageReader == null) return@withContext null
+            if (points.isEmpty()) return@withContext emptyList()
+
+            for (attempt in 1..6) {
+                synchronized(frameLock) {
+                    val image = latestImage
+                    if (image != null) {
+                        return@withContext points.map { (px, py) ->
+                            readPixelFromImage(image, px, py)
+                        }
+                    }
+                }
+                delay(25L)
+            }
+
+            Log.w(TAG, "No se pudo adquirir ningún frame de ImageReader para evaluación compuesta.")
+            null
+        }
+
     private fun releaseCaptureResources() {
         virtualDisplay?.release()
         virtualDisplay = null

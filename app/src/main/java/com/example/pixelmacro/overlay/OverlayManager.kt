@@ -19,6 +19,15 @@ object OverlayManager {
         context.startForegroundService(intent)
     }
 
+    fun openEyedropper(context: Context) {
+        if (!Settings.canDrawOverlays(context)) return
+
+        val intent = Intent(context, OverlayService::class.java).apply {
+            action = OverlayService.ACTION_OPEN_EYEDROPPER
+        }
+        context.startForegroundService(intent)
+    }
+
     fun stopOverlay(context: Context) {
         OverlayService.stop(context)
     }

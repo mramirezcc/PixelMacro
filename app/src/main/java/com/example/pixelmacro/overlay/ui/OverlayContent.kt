@@ -13,24 +13,31 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -45,8 +52,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,18 +71,25 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.pixelmacro.capture.EyedropperCaptureStore
 import com.example.pixelmacro.capture.ScreenCaptureManager
+import com.example.pixelmacro.data.repository.MacroRepository
+import com.example.pixelmacro.engine.ExecutionState
+import com.example.pixelmacro.engine.MacroEngine
+import com.example.pixelmacro.gesture.GestureManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 enum class OverlayMode {
-    HANDLE,      // Pestaña lateral retraída
-    DRAWER,      // Panel de control estilo Game Turbo
-    EYEDROPPER   // Herramienta de gotero flotante
+    HANDLE,          // Pestaña lateral retraída
+    DRAWER,          // Panel de control estilo Game Turbo
+    EYEDROPPER,      // Herramienta de gotero flotante
+    RUNNING_COMPACT  // Botón Kill-Switch compacto durante ejecución
 }
 
 @Composable
@@ -82,11 +98,17 @@ fun OverlayContent(
     onModeChange: (OverlayMode) -> Unit,
     onMoveWindow: (deltaX: Float, deltaY: Float) -> Unit,
     onOpenApp: () -> Unit,
+    onRequestScreenCapture: () -> Unit,
     onCloseOverlay: () -> Unit,
-    getWindowScreenOrigin: () -> Pair<Int, Int>
+    getWindowScreenOrigin: () -> Pair<Int, Int>,
+    getScreenBounds: () -> Pair<Int, Int>
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val executionState by MacroEngine.state.collectAsState()
+    val macros by MacroRepository.macros.collectAsState()
+    val activeMacroId by MacroRepository.activeMacroId.collectAsState()
+    val activeMacro = macros.firstOrNull { it.id == activeMacroId } ?: macros.firstOrNull()
 
     when (currentMode) {
         OverlayMode.HANDLE -> {
@@ -130,13 +152,18 @@ fun OverlayContent(
 
         OverlayMode.DRAWER -> {
             // Panel expandido estilo Game Turbo
+            var showMacroSelector by remember { mutableStateOf(false) }
+            val isRunning = executionState is ExecutionState.Running
+            val isPaused = executionState is ExecutionState.Paused
+            val isExecuting = isRunning || isPaused
+
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = Color(0xF2181825),
                 shadowElevation = 12.dp,
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x33FFFFFF)),
                 modifier = Modifier
-                    .width(280.dp)
+                    .width(284.dp)
                     .pointerInput(Unit) {
                         detectDragGestures(
                             onDrag = { change, dragAmount ->
@@ -148,17 +175,23 @@ fun OverlayContent(
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Barra superior del drawer
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val indicatorColor = when (executionState) {
+                            is ExecutionState.Running -> Color(0xFF4CAF50)
+                            is ExecutionState.Paused -> Color(0xFFFFB300)
+                            is ExecutionState.Error -> Color(0xFFEF5350)
+                            is ExecutionState.Idle -> Color(0xFF64B5F6)
+                        }
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
-                                .background(Color(0xFF4CAF50), CircleShape)
+                                .background(indicatorColor, CircleShape)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -180,48 +213,174 @@ fun OverlayContent(
                         }
                     }
 
-                    // Selector y estado de Macro
+                    // Selector rápido y estado de Macro Activa
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0x22FFFFFF),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isExecuting && macros.isNotEmpty()) {
+                                showMacroSelector = !showMacroSelector
+                            }
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Macro Activa",
+                                        color = Color.Gray,
+                                        fontSize = 11.sp
+                                    )
+                                    Text(
+                                        text = activeMacro?.name ?: "Sin macros guardadas",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                val statusLabel = when (val st = executionState) {
+                                    is ExecutionState.Running -> "CORRIENDO #${st.iterationCount}"
+                                    is ExecutionState.Paused -> "PAUSADA"
+                                    is ExecutionState.Error -> "ERROR"
+                                    is ExecutionState.Idle -> if (activeMacro != null) "LISTA" else "VACÍA"
+                                }
+                                val statusColor = when (executionState) {
+                                    is ExecutionState.Running -> Color(0xFF81C784)
+                                    is ExecutionState.Paused -> Color(0xFFFFCA28)
+                                    is ExecutionState.Error -> Color(0xFFEF5350)
+                                    is ExecutionState.Idle -> Color(0xFF64B5F6)
+                                }
+
                                 Text(
-                                    text = "Macro Activa",
-                                    color = Color.Gray,
-                                    fontSize = 11.sp
+                                    text = statusLabel,
+                                    color = statusColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp
                                 )
-                                Text(
-                                    text = "Auto Farm Idle #1",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp
-                                )
+
+                                if (!isExecuting && macros.size > 1) {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.ExpandMore,
+                                        contentDescription = "Cambiar macro",
+                                        tint = Color.LightGray,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
 
-                            Text(
-                                text = "LISTA",
-                                color = Color(0xFF64B5F6),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            )
+                            if (showMacroSelector && macros.isNotEmpty() && !isExecuting) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 140.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    macros.forEach { item ->
+                                        val selected = item.id == activeMacro?.id
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    if (selected) Color(0x3364B5F6) else Color(0x14FFFFFF),
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .clickable {
+                                                    MacroRepository.setActiveMacro(context, item.id)
+                                                    showMacroSelector = false
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = item.name,
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF64B5F6),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    // Controles de reproducción Play / Pause / Stop
+                    // Aviso de error del motor si ocurrió
+                    if (executionState is ExecutionState.Error) {
+                        val err = executionState as ExecutionState.Error
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0x33EF5350),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66EF5350)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = err.reason,
+                                    color = Color(0xFFFFCDD2),
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { MacroEngine.clearError() },
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Cerrar error",
+                                        tint = Color(0xFFFFCDD2),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Controles reales de reproducción Play / Pause / Stop
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
                             onClick = {
-                                Toast.makeText(context, "Ejecutando macro...", Toast.LENGTH_SHORT).show()
+                                val macro = activeMacro
+                                when {
+                                    macro == null -> {
+                                        Toast.makeText(context, "Crea o activa una macro en la app", Toast.LENGTH_SHORT).show()
+                                    }
+                                    isPaused -> MacroEngine.resume()
+                                    !GestureManager.isReady() -> {
+                                        Toast.makeText(context, "Activa el Servicio de Accesibilidad primero", Toast.LENGTH_LONG).show()
+                                    }
+                                    MacroEngine.macroRequiresScreenCapture(macro) && !ScreenCaptureManager.isReady() -> {
+                                        Toast.makeText(context, "Se requiere permiso de captura de pantalla", Toast.LENGTH_SHORT).show()
+                                        onRequestScreenCapture()
+                                    }
+                                    else -> {
+                                        val (w, h) = getScreenBounds()
+                                        MacroEngine.start(macro, w, h)
+                                    }
+                                }
                             },
+                            enabled = !isRunning,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
@@ -230,10 +389,11 @@ fun OverlayContent(
                         }
 
                         FilledTonalButton(
-                            onClick = {
-                                Toast.makeText(context, "Macro en pausa", Toast.LENGTH_SHORT).show()
-                            },
-                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFF424242)),
+                            onClick = { MacroEngine.togglePause() },
+                            enabled = isExecuting,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (isPaused) Color(0xFFF59E0B) else Color(0xFF424242)
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -241,9 +401,8 @@ fun OverlayContent(
                         }
 
                         Button(
-                            onClick = {
-                                Toast.makeText(context, "Macro detenida", Toast.LENGTH_SHORT).show()
-                            },
+                            onClick = { MacroEngine.stop() },
+                            enabled = isExecuting || executionState is ExecutionState.Error,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
@@ -260,7 +419,8 @@ fun OverlayContent(
                                 if (ScreenCaptureManager.isReady()) {
                                     onModeChange(OverlayMode.EYEDROPPER)
                                 } else {
-                                    Toast.makeText(context, "Inicia primero el servicio de captura en la app", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "Concede captura de pantalla para usar el gotero", Toast.LENGTH_SHORT).show()
+                                    onRequestScreenCapture()
                                 }
                             },
                             colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0x3364B5F6)),
@@ -303,6 +463,96 @@ fun OverlayContent(
             }
         }
 
+        OverlayMode.RUNNING_COMPACT -> {
+            // Botón flotante compacto con Kill-Switch siempre accesible
+            val isPaused = executionState is ExecutionState.Paused
+            val macroTitle = when (val st = executionState) {
+                is ExecutionState.Running -> "${st.macroName} #${st.iterationCount}"
+                is ExecutionState.Paused -> "${st.macroName} (Pausa)"
+                else -> activeMacro?.name ?: "Macro"
+            }
+
+            Surface(
+                shape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp, topStart = 12.dp, bottomStart = 12.dp),
+                color = Color(0xEE181825),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (isPaused) Color(0xAAFFB300) else Color(0xAA4CAF50)
+                ),
+                shadowElevation = 10.dp,
+                modifier = Modifier.pointerInput(Unit) {
+                    detectDragGestures(
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            onMoveWindow(dragAmount.x, dragAmount.y)
+                        }
+                    )
+                }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(
+                                if (isPaused) Color(0xFFFFB300) else Color(0xFF4CAF50),
+                                CircleShape
+                            )
+                    )
+                    Text(
+                        text = macroTitle,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(86.dp)
+                    )
+                    IconButton(
+                        onClick = { MacroEngine.togglePause() },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                            contentDescription = if (isPaused) "Reanudar" else "Pausar",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Button(
+                        onClick = { MacroEngine.stop() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Stop,
+                            contentDescription = "Detener (Kill-Switch)",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(text = "STOP", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(
+                        onClick = { onModeChange(OverlayMode.DRAWER) },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Abrir barra",
+                            tint = Color.LightGray,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         OverlayMode.EYEDROPPER -> {
             // Lupa y mirilla de gotero interactiva
             var currentHex by remember { mutableStateOf("#FFFFFF") }
@@ -311,6 +561,7 @@ fun OverlayContent(
             var targetY by remember { mutableIntStateOf(0) }
             var crosshairCenterInWindow by remember { mutableStateOf<Offset?>(null) }
             var sampleJob by remember { mutableStateOf<Job?>(null) }
+            var lastLiveSampleMs by remember { mutableLongStateOf(0L) }
 
             DisposableEffect(Unit) {
                 onDispose {
@@ -354,6 +605,11 @@ fun OverlayContent(
                             onDrag = { change, dragAmount ->
                                 change.consume()
                                 onMoveWindow(dragAmount.x, dragAmount.y)
+                                val now = System.currentTimeMillis()
+                                if (now - lastLiveSampleMs >= 120L) {
+                                    lastLiveSampleMs = now
+                                    updateColorUnderCrosshair(waitForFrameMs = 0L)
+                                }
                             },
                             onDragEnd = {
                                 updateColorUnderCrosshair(waitForFrameMs = 80L)
@@ -400,27 +656,54 @@ fun OverlayContent(
                         )
 
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            // Botón copiar
+                            // Botón copiar HEX
                             FilledTonalButton(
                                 onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText("PixelMacro Color", currentHex))
                                     Toast.makeText(context, "Color $currentHex copiado", Toast.LENGTH_SHORT).show()
                                 },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Text(text = "Copiar", fontSize = 11.sp)
+                            }
+
+                            // Botón guardar muestra para el Editor (POINT + COLOR)
+                            FilledTonalButton(
+                                onClick = {
+                                    val (w, h) = getScreenBounds()
+                                    EyedropperCaptureStore.recordSample(
+                                        xPx = targetX,
+                                        yPx = targetY,
+                                        screenWidth = w,
+                                        screenHeight = h,
+                                        hex = currentHex
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        "Guardado para Editor: ($targetX, $targetY) $currentHex",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Icon(imageVector = Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(text = "Guardar", fontSize = 11.sp)
                             }
 
                             // Botón volver
                             Button(
                                 onClick = { onModeChange(OverlayMode.DRAWER) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Text(text = "Volver", fontSize = 11.sp)
                             }
                         }

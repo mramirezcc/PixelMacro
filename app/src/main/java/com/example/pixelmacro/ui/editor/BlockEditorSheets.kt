@@ -23,9 +23,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.pixelmacro.capture.EyedropperCaptureStore
 import com.example.pixelmacro.capture.ScreenCaptureManager
 import com.example.pixelmacro.domain.model.ColorRef
 import com.example.pixelmacro.domain.model.CompareOp
@@ -71,9 +75,11 @@ fun VariablesSheetContent(
     referenceWidth: Int,
     referenceHeight: Int,
     onVariablesChange: (List<MacroVariable>) -> Unit,
+    onLaunchEyedropper: () -> Unit = {},
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val latestSample by EyedropperCaptureStore.latestSample.collectAsState()
     var newType by remember { mutableStateOf(VariableType.POINT) }
     var newName by remember { mutableStateOf("") }
     var newPxX by remember { mutableStateOf((referenceWidth / 2).toString()) }
@@ -89,11 +95,97 @@ fun VariablesSheetContent(
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Variables de la Macro",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Variables de la Macro",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            FilledTonalButton(
+                onClick = onLaunchEyedropper,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Icon(Icons.Default.Colorize, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Gotero", fontSize = 12.sp)
+            }
+        }
+
+        latestSample?.let { sample ->
+            OutlinedCard(
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .background(
+                                    Color(ScreenCaptureManager.parseHexColor(sample.hex)),
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Último Gotero: (${sample.xPx}, ${sample.yPx}) • ${sample.hex}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                newPxX = sample.xPx.toString()
+                                newPxY = sample.yPx.toString()
+                                newHex = sample.hex
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Rellenar campos", fontSize = 11.sp)
+                        }
+                        Button(
+                            onClick = {
+                                val existingNames = variables.map { it.name }.toSet()
+                                var idx = 1
+                                while ("punto_$idx" in existingNames || "color_$idx" in existingNames) {
+                                    idx++
+                                }
+                                val pointVar = MacroVariable.PointVar(
+                                    name = "punto_$idx",
+                                    xNorm = sample.xNorm,
+                                    yNorm = sample.yNorm
+                                )
+                                val colorVar = MacroVariable.ColorVar(
+                                    name = "color_$idx",
+                                    hex = sample.hex
+                                )
+                                onVariablesChange(variables + pointVar + colorVar)
+                                Toast.makeText(
+                                    context,
+                                    "Creadas punto_$idx y color_$idx",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Crear POINT+COLOR", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
 
         if (variables.isEmpty()) {
             Text(
@@ -335,6 +427,7 @@ fun BlockParamsSheetContent(
     variables: List<MacroVariable>,
     referenceWidth: Int,
     referenceHeight: Int,
+    onLaunchEyedropper: () -> Unit = {},
     onSave: (MacroBlock) -> Unit,
     onCancel: () -> Unit
 ) {
@@ -365,6 +458,7 @@ fun BlockParamsSheetContent(
                     variables = variables,
                     referenceWidth = referenceWidth,
                     referenceHeight = referenceHeight,
+                    onLaunchEyedropper = onLaunchEyedropper,
                     onChange = { edited = current.copy(condition = it) }
                 )
             }
@@ -390,6 +484,7 @@ fun BlockParamsSheetContent(
                     variables = variables,
                     referenceWidth = referenceWidth,
                     referenceHeight = referenceHeight,
+                    onLaunchEyedropper = onLaunchEyedropper,
                     onChange = { edited = current.copy(condition = it) }
                 )
             }
@@ -472,6 +567,7 @@ fun BlockParamsSheetContent(
                     pointVars = variables.filterIsInstance<MacroVariable.PointVar>(),
                     referenceWidth = referenceWidth,
                     referenceHeight = referenceHeight,
+                    onLaunchEyedropper = onLaunchEyedropper,
                     onChange = { edited = current.copy(point = it) }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -505,6 +601,7 @@ fun BlockParamsSheetContent(
                     pointVars = variables.filterIsInstance<MacroVariable.PointVar>(),
                     referenceWidth = referenceWidth,
                     referenceHeight = referenceHeight,
+                    onLaunchEyedropper = onLaunchEyedropper,
                     onChange = { edited = current.copy(point = it) }
                 )
                 OutlinedTextField(
@@ -526,6 +623,7 @@ fun BlockParamsSheetContent(
                     pointVars = variables.filterIsInstance<MacroVariable.PointVar>(),
                     referenceWidth = referenceWidth,
                     referenceHeight = referenceHeight,
+                    onLaunchEyedropper = onLaunchEyedropper,
                     onChange = { edited = current.copy(start = it) }
                 )
                 PointRefEditor(
@@ -534,6 +632,7 @@ fun BlockParamsSheetContent(
                     pointVars = variables.filterIsInstance<MacroVariable.PointVar>(),
                     referenceWidth = referenceWidth,
                     referenceHeight = referenceHeight,
+                    onLaunchEyedropper = onLaunchEyedropper,
                     onChange = { edited = current.copy(end = it) }
                 )
                 OutlinedTextField(
@@ -643,6 +742,7 @@ fun ConditionEditor(
     variables: List<MacroVariable>,
     referenceWidth: Int,
     referenceHeight: Int,
+    onLaunchEyedropper: () -> Unit = {},
     onChange: (ConditionNode) -> Unit,
     depth: Int = 0
 ) {
@@ -704,11 +804,13 @@ fun ConditionEditor(
                         pointVars = pointVars,
                         referenceWidth = referenceWidth,
                         referenceHeight = referenceHeight,
+                        onLaunchEyedropper = onLaunchEyedropper,
                         onChange = { onChange(node.copy(point = it)) }
                     )
                     ColorRefEditor(
                         ref = node.color,
                         colorVars = colorVars,
+                        onLaunchEyedropper = onLaunchEyedropper,
                         onChange = { onChange(node.copy(color = it)) }
                     )
                     Text(
@@ -777,21 +879,21 @@ fun ConditionEditor(
 
                 is ConditionNode.And -> {
                     Text("Operando Izquierdo (AND)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    ConditionEditor(node.left, variables, referenceWidth, referenceHeight, { onChange(node.copy(left = it)) }, depth + 1)
+                    ConditionEditor(node.left, variables, referenceWidth, referenceHeight, onLaunchEyedropper, { onChange(node.copy(left = it)) }, depth + 1)
                     Text("Operando Derecho (AND)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    ConditionEditor(node.right, variables, referenceWidth, referenceHeight, { onChange(node.copy(right = it)) }, depth + 1)
+                    ConditionEditor(node.right, variables, referenceWidth, referenceHeight, onLaunchEyedropper, { onChange(node.copy(right = it)) }, depth + 1)
                 }
 
                 is ConditionNode.Or -> {
                     Text("Operando Izquierdo (OR)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    ConditionEditor(node.left, variables, referenceWidth, referenceHeight, { onChange(node.copy(left = it)) }, depth + 1)
+                    ConditionEditor(node.left, variables, referenceWidth, referenceHeight, onLaunchEyedropper, { onChange(node.copy(left = it)) }, depth + 1)
                     Text("Operando Derecho (OR)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    ConditionEditor(node.right, variables, referenceWidth, referenceHeight, { onChange(node.copy(right = it)) }, depth + 1)
+                    ConditionEditor(node.right, variables, referenceWidth, referenceHeight, onLaunchEyedropper, { onChange(node.copy(right = it)) }, depth + 1)
                 }
 
                 is ConditionNode.Not -> {
                     Text("Negación (NOT)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    ConditionEditor(node.operand, variables, referenceWidth, referenceHeight, { onChange(node.copy(operand = it)) }, depth + 1)
+                    ConditionEditor(node.operand, variables, referenceWidth, referenceHeight, onLaunchEyedropper, { onChange(node.copy(operand = it)) }, depth + 1)
                 }
             }
         }
@@ -805,11 +907,18 @@ private fun PointRefEditor(
     pointVars: List<MacroVariable.PointVar>,
     referenceWidth: Int,
     referenceHeight: Int,
+    onLaunchEyedropper: () -> Unit = {},
     onChange: (PointRef) -> Unit
 ) {
+    val latestSample by EyedropperCaptureStore.latestSample.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(text = title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             FilterChip(
                 selected = ref is PointRef.Literal,
                 onClick = { if (ref !is PointRef.Literal) onChange(PointRef.Literal(0.5, 0.5)) },
@@ -824,6 +933,19 @@ private fun PointRefEditor(
                 },
                 label = { Text("Variable POINT", fontSize = 11.sp) }
             )
+            FilterChip(
+                selected = false,
+                onClick = onLaunchEyedropper,
+                leadingIcon = { Icon(Icons.Default.Colorize, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                label = { Text("Gotero", fontSize = 11.sp) }
+            )
+            latestSample?.let { sample ->
+                FilterChip(
+                    selected = false,
+                    onClick = { onChange(PointRef.Literal(sample.xNorm, sample.yNorm)) },
+                    label = { Text("Usar (${sample.xPx}, ${sample.yPx})", fontSize = 11.sp) }
+                )
+            }
         }
 
         when (ref) {
@@ -873,12 +995,19 @@ private fun PointRefEditor(
 private fun ColorRefEditor(
     ref: ColorRef,
     colorVars: List<MacroVariable.ColorVar>,
+    onLaunchEyedropper: () -> Unit = {},
     onChange: (ColorRef) -> Unit
 ) {
     val context = LocalContext.current
+    val latestSample by EyedropperCaptureStore.latestSample.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(text = "Color Objetivo", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             FilterChip(
                 selected = ref is ColorRef.Literal,
                 onClick = { if (ref !is ColorRef.Literal) onChange(ColorRef.Literal("#FFFFFF")) },
@@ -893,6 +1022,19 @@ private fun ColorRefEditor(
                 },
                 label = { Text("Variable COLOR", fontSize = 11.sp) }
             )
+            FilterChip(
+                selected = false,
+                onClick = onLaunchEyedropper,
+                leadingIcon = { Icon(Icons.Default.Colorize, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                label = { Text("Gotero", fontSize = 11.sp) }
+            )
+            latestSample?.let { sample ->
+                FilterChip(
+                    selected = false,
+                    onClick = { onChange(ColorRef.Literal(sample.hex)) },
+                    label = { Text("Usar ${sample.hex}", fontSize = 11.sp) }
+                )
+            }
         }
 
         when (ref) {

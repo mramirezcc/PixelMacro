@@ -1,6 +1,7 @@
 package com.example.pixelmacro
 
 import android.app.Activity
+import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -46,13 +47,26 @@ class MainActivity : ComponentActivity() {
 
     private var currentScreen by mutableStateOf(AppScreen.PERMISSIONS)
     private var editingMacro by mutableStateOf<Macro?>(null)
+    private var returnToBackgroundAfterCapture = false
+    private var openEyedropperAfterCapture = false
 
     // Lanzador para solicitar el consentimiento de captura de pantalla (MediaProjection)
     private val mediaProjectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        val shouldReturn = returnToBackgroundAfterCapture
+        val shouldOpenEyedropper = openEyedropperAfterCapture
+        returnToBackgroundAfterCapture = false
+        openEyedropperAfterCapture = false
+
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             ScreenCaptureManager.startCapture(this, result.resultCode, result.data!!)
+            if (shouldOpenEyedropper && permissionStatus.isOverlayGranted) {
+                OverlayManager.openEyedropper(this)
+            }
+        }
+        if (shouldReturn) {
+            moveTaskToBack(true)
         }
     }
 
@@ -79,6 +93,21 @@ class MainActivity : ComponentActivity() {
                 currentScreen = AppScreen.PERMISSIONS
             }
         }
+
+        fun launchEyedropperFromEditor() {
+            if (!permissionStatus.isOverlayGranted) {
+                currentScreen = AppScreen.PERMISSIONS
+                return
+            }
+            if (ScreenCaptureManager.isReady()) {
+                OverlayManager.openEyedropper(this@MainActivity)
+                moveTaskToBack(true)
+            } else {
+                requestScreenCapture(returnToBackground = true, openEyedropper = true)
+            }
+        }
+
+        handleCaptureIntent(intent)
 
         setContent {
             PixelMacroTheme {
@@ -115,6 +144,7 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 MacroEditorScreen(
                                     initialMacro = target,
+                                    onLaunchEyedropper = { launchEyedropperFromEditor() },
                                     onBack = {
                                         editingMacro = null
                                         currentScreen = AppScreen.MACROS
@@ -139,7 +169,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun requestScreenCapture() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleCaptureIntent(intent)
+    }
+
+    private fun handleCaptureIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_REQUEST_CAPTURE_ONLY, false) == true) {
+            intent.removeExtra(EXTRA_REQUEST_CAPTURE_ONLY)
+            val openEyedropper = intent.getBooleanExtra(EXTRA_OPEN_EYEDROPPER_AFTER_CAPTURE, false)
+            intent.removeExtra(EXTRA_OPEN_EYEDROPPER_AFTER_CAPTURE)
+            if (!ScreenCaptureManager.isReady()) {
+                requestScreenCapture(returnToBackground = true, openEyedropper = openEyedropper)
+            } else {
+                if (openEyedropper && permissionStatus.isOverlayGranted) {
+                    OverlayManager.openEyedropper(this)
+                }
+                moveTaskToBack(true)
+            }
+        }
+    }
+
+    fun requestScreenCapture(
+        returnToBackground: Boolean = false,
+        openEyedropper: Boolean = false
+    ) {
+        returnToBackgroundAfterCapture = returnToBackground
+        openEyedropperAfterCapture = openEyedropper
         val mpManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         mediaProjectionLauncher.launch(mpManager.createScreenCaptureIntent())
     }
@@ -152,5 +209,10 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshPermissions() {
         permissionStatus = PermissionManager.checkAllPermissions(this)
+    }
+
+    companion object {
+        const val EXTRA_REQUEST_CAPTURE_ONLY = "extra_request_capture_only"
+        const val EXTRA_OPEN_EYEDROPPER_AFTER_CAPTURE = "extra_open_eyedropper_after_capture"
     }
 }

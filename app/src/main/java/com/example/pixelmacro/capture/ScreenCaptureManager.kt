@@ -45,6 +45,14 @@ object ScreenCaptureManager {
     }
 
     /**
+     * Lee varios puntos desde un único frame capturado (para condiciones compuestas AND/OR).
+     */
+    suspend fun getPixelColorsInSameFrame(points: List<Pair<Int, Int>>): List<Int?>? {
+        val service = ScreenCaptureService.getInstance() ?: return null
+        return service.getPixelColorsInSameFrame(points)
+    }
+
+    /**
      * Compara dos colores con un umbral de tolerancia porcentual (0% a 100%).
      * Utiliza la distancia euclidiana en el espacio de color RGB.
      */
