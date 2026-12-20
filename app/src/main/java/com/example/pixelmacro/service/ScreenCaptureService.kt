@@ -116,8 +116,8 @@ class ScreenCaptureService : Service() {
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("PixelMacro: Captura Activa")
-            .setContentText("Servicio preparado para lectura de píxeles en tiempo real.")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentText("Lectura de colores en pantalla lista para tus macros y gotero.")
+            .setSmallIcon(R.drawable.ic_notification_pixelmacro)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
