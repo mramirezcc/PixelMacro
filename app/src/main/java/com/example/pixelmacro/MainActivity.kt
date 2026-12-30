@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.pixelmacro.capture.ScreenCaptureManager
+import com.example.pixelmacro.overlay.OverlayManager
 import com.example.pixelmacro.ui.dashboard.DashboardScreen
 import com.example.pixelmacro.ui.permissions.PermissionsScreen
 import com.example.pixelmacro.ui.theme.PixelMacroTheme
@@ -77,7 +78,14 @@ class MainActivity : ComponentActivity() {
                                 permissionStatus = permissionStatus,
                                 onNavigateToPermissions = { currentScreen = AppScreen.PERMISSIONS },
                                 onCreateMacro = { /* Sprint 6: Navegar al editor */ },
-                                onLaunchOverlay = { /* Sprint 4: Iniciar servicio flotante */ },
+                                onLaunchOverlay = {
+                                    if (permissionStatus.isOverlayGranted) {
+                                        OverlayManager.startOverlay(this@MainActivity)
+                                        moveTaskToBack(true)
+                                    } else {
+                                        currentScreen = AppScreen.PERMISSIONS
+                                    }
+                                },
                                 onRequestStartCapture = { requestScreenCapture() },
                                 onStopCapture = { ScreenCaptureManager.stopCapture(this) }
                             )

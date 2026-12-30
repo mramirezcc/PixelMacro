@@ -54,6 +54,22 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+
+        <!-- Servicio de Captura de Pantalla en primer plano para lectura de píxeles y gotero -->
+        <service
+            android:name=".service.ScreenCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- Servicio de Ventana Flotante (Overlay / Game Turbo / Gotero) -->
+        <service
+            android:name=".service.OverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Barra lateral flotante y gotero sobre juegos" />
+        </service>
     </application>
 
 </manifest>

@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.font.FontFamily
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.example.pixelmacro.capture.ScreenCaptureManager
 import com.example.pixelmacro.gesture.GestureManager
 import com.example.pixelmacro.gesture.GestureResult
+import com.example.pixelmacro.overlay.OverlayManager
 import com.example.pixelmacro.util.PermissionStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,9 +90,13 @@ fun DashboardScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val context = LocalContext.current
 
     // Estado reactivo de captura de pantalla (Sprint 3)
     val isCapturing by ScreenCaptureManager.isCapturing.collectAsState()
+
+    // Estado reactivo de la barra flotante (Sprint 4)
+    val isOverlayShowing by OverlayManager.isShowing.collectAsState()
 
     // Estados para el banco de pruebas de gestos (Sprint 2)
     var targetCoordinates by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -148,49 +154,76 @@ fun DashboardScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Tarjeta de inicio rápido de Overlay
+            // Tarjeta de inicio rápido de Overlay (Sprint 4)
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = if (isOverlayShowing) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.primaryContainer
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(46.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .padding(10.dp)
-                                .fillMaxSize()
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isOverlayShowing) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .padding(10.dp)
+                                    .fillMaxSize()
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Modo Overlay (Game Turbo)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isOverlayShowing) Color(0xFF1B5E20) else MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = if (isOverlayShowing) "La barra lateral está visible en tu pantalla." else "Abre el menú flotante lateral para usar tus macros sobre tu juego.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isOverlayShowing) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Modo Overlay (Game Turbo)",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "Abre el menú flotante lateral para usar tus macros sobre tu juego.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
+                    if (isOverlayShowing) {
+                        OutlinedButton(
+                            onClick = { OverlayManager.stopOverlay(context) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.Stop, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = "Cerrar Barra Flotante", color = MaterialTheme.colorScheme.error)
+                        }
+                    } else {
+                        Button(
+                            onClick = onLaunchOverlay,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = "Iniciar Barra Flotante y Minimizar")
+                        }
                     }
                 }
             }
